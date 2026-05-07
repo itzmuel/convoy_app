@@ -1,0 +1,47 @@
+name: convoy_app
+description: Real-time convoy navigation and coordination app.
+publish_to: 'none'
+version: 1.0.0+1
+
+environment:
+  sdk: '>=3.3.0 <4.0.0'
+
+dependencies:
+  flutter:
+    sdk: flutter
+  provider: ^6.1.2
+  google_maps_flutter: ^2.9.0
+  geolocator: ^13.0.2
+  permission_handler: ^11.3.1
+  cloud_firestore: ^5.4.4
+  firebase_core: ^3.6.0
+  firebase_auth: ^5.3.1
+  uuid: ^4.4.2
+  qr_flutter: ^4.1.0
+  mobile_scanner: ^5.2.3
+  flutter_animate: ^4.5.0
+  cached_network_image: ^3.4.1
+  intl: ^0.19.0
+  share_plus: ^10.0.2
+  audioplayers: ^6.1.0
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ^4.0.0
+
+flutter:
+  uses-material-design: true
+  # assets:                         # Uncomment when you add real assets
+  #   - assets/images/
+  #   - assets/icons/
+  # fonts:                          # Uncomment after adding Urbanist .ttf files to assets/fonts/
+  #   - family: Urbanist
+  #     fonts:
+  #       - asset: assets/fonts/Urbanist-Regular.ttf
+  #       - asset: assets/fonts/Urbanist-Medium.ttf
+  #         weight: 500
+  #       - asset: assets/fonts/Urbanist-SemiBold.ttf
+  #         weight: 600
+  #       - asset: assets/fonts/Urbanist-Bold.ttf
+  #         weight: 700

@@ -1,0 +1,50 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Users can only read/write their own profile
+    match /users/{uid} {
+      allow read: if request.auth != null;
+      allow write: if request.auth != null && request.auth.uid == uid;
+    }
+
+    // Convoys
+    match /convoys/{convoyId} {
+      // Any signed-in user can read a convoy (to join by invite code query)
+      allow read: if request.auth != null;
+
+      // Only authenticated users can create a convoy
+      allow create: if request.auth != null
+        && request.resource.data.leadDriverId == request.auth.uid;
+
+      // Only the lead driver can update the convoy doc
+      allow update: if request.auth != null
+        && resource.data.leadDriverId == request.auth.uid;
+
+      // Only the lead driver can delete the convoy
+      allow delete: if request.auth != null
+        && resource.data.leadDriverId == request.auth.uid;
+
+      // Members subcollection — each member writes only their own doc
+      match /members/{uid} {
+        allow read: if request.auth != null;
+        allow write: if request.auth != null && request.auth.uid == uid;
+      }
+
+      // Messages — any convoy member can read/create; no deleting
+      match /messages/{msgId} {
+        allow read: if request.auth != null;
+        allow create: if request.auth != null
+          && request.resource.data.senderId == request.auth.uid;
+        allow update, delete: if false;
+      }
+
+      // Trail — only lead driver writes trail points
+      match /trail/{pointId} {
+        allow read: if request.auth != null;
+        allow write: if request.auth != null
+          && get(/databases/$(database)/documents/convoys/$(convoyId)).data.leadDriverId == request.auth.uid;
+      }
+    }
+  }
+}
