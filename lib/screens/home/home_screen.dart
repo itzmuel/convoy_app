@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 import 'package:qr_flutter/qr_flutter.dart';
+import 'package:share_plus/share_plus.dart';
 import '../../core/theme.dart';
 import '../../core/models.dart';
 import '../../core/convoy_provider.dart';
@@ -247,12 +248,19 @@ class _HomeScreenState extends State<HomeScreen> {
                             height: 100,
                             child: ListView.separated(
                               scrollDirection: Axis.horizontal,
-                              itemCount: convoy.members.length,
+                              itemCount: convoy.members.length + 1,
                               separatorBuilder: (_, __) =>
                                   const SizedBox(width: 4),
-                              itemBuilder: (ctx, i) => MemberAvatar(
-                                member: convoy.members[i],
-                              ),
+                              itemBuilder: (ctx, i) {
+                                if (i == convoy.members.length) {
+                                  return _InviteMemberTile(
+                                    inviteCode: convoy.inviteCode,
+                                  );
+                                }
+                                return MemberAvatar(
+                                  member: convoy.members[i],
+                                );
+                              },
                             ),
                           ),
                         ],
@@ -387,6 +395,247 @@ class _HomeScreenState extends State<HomeScreen> {
             },
             child: const Text('End Trip',
                 style: TextStyle(color: AppColors.danger)),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _InviteMemberTile extends StatelessWidget {
+  final String inviteCode;
+
+  const _InviteMemberTile({required this.inviteCode});
+
+  @override
+  Widget build(BuildContext context) {
+    return GestureDetector(
+      onTap: () => _showInviteOptionsSheet(context, inviteCode),
+      child: SizedBox(
+        width: 60,
+        child: Column(
+          children: [
+            Container(
+              width: 48,
+              height: 48,
+              decoration: BoxDecoration(
+                color: AppColors.surfaceAlt,
+                shape: BoxShape.circle,
+                border: Border.all(
+                  color: AppColors.primary,
+                  width: 1.5,
+                ),
+              ),
+              child: const Icon(
+                Icons.add,
+                color: AppColors.primary,
+                size: 24,
+              ),
+            ),
+            const SizedBox(height: 6),
+            Text(
+              'Invite',
+              style: AppTextStyles.labelSmall.copyWith(
+                color: AppColors.primary,
+              ),
+            ),
+            Text(
+              'People',
+              style: AppTextStyles.labelSmall.copyWith(
+                fontSize: 9,
+                color: AppColors.textMuted,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+void _showInviteOptionsSheet(BuildContext context, String code) {
+  showModalBottomSheet(
+    context: context,
+    backgroundColor: AppColors.surface,
+    shape: const RoundedRectangleBorder(
+      borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+    ),
+    builder: (_) => Padding(
+      padding: const EdgeInsets.fromLTRB(24, 16, 24, 32),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Center(
+            child: Container(
+              width: 36,
+              height: 4,
+              margin: const EdgeInsets.only(bottom: 20),
+              decoration: BoxDecoration(
+                color: AppColors.cardBorder,
+                borderRadius: BorderRadius.circular(2),
+              ),
+            ),
+          ),
+          const Text('Add People to Convoy', style: AppTextStyles.titleLarge),
+          const SizedBox(height: 6),
+          Text('Invite code: $code', style: AppTextStyles.bodyMedium),
+          const SizedBox(height: 20),
+          _InviteActionTile(
+            icon: Icons.qr_code,
+            title: 'Show QR Code',
+            subtitle: 'Let nearby drivers scan and join',
+            onTap: () {
+              Navigator.pop(context);
+              showModalBottomSheet(
+                context: context,
+                backgroundColor: AppColors.surface,
+                shape: const RoundedRectangleBorder(
+                  borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+                ),
+                builder: (_) => _InviteQrSheet(code: code),
+              );
+            },
+          ),
+          const SizedBox(height: 10),
+          _InviteActionTile(
+            icon: Icons.copy_outlined,
+            title: 'Copy Invite Code',
+            subtitle: 'Paste it in chat or any other app',
+            onTap: () {
+              Clipboard.setData(ClipboardData(text: code));
+              Navigator.pop(context);
+              ScaffoldMessenger.of(context).showSnackBar(
+                const SnackBar(content: Text('Invite code copied!')),
+              );
+            },
+          ),
+          const SizedBox(height: 10),
+          _InviteActionTile(
+            icon: Icons.share_outlined,
+            title: 'Share Invite',
+            subtitle: 'Send the code through your share sheet',
+            onTap: () {
+              Share.share(
+                'Join my convoy in Convoy with code: $code',
+                subject: 'Convoy invite',
+              );
+              Navigator.pop(context);
+            },
+          ),
+        ],
+      ),
+    ),
+  );
+}
+
+class _InviteActionTile extends StatelessWidget {
+  final IconData icon;
+  final String title;
+  final String subtitle;
+  final VoidCallback onTap;
+
+  const _InviteActionTile({
+    required this.icon,
+    required this.title,
+    required this.subtitle,
+    required this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return ListTile(
+      onTap: onTap,
+      contentPadding: const EdgeInsets.symmetric(horizontal: 0),
+      leading: Container(
+        width: 42,
+        height: 42,
+        decoration: BoxDecoration(
+          color: AppColors.primaryGlow,
+          borderRadius: BorderRadius.circular(12),
+        ),
+        child: Icon(icon, color: AppColors.primary, size: 20),
+      ),
+      title: Text(title, style: AppTextStyles.labelLarge),
+      subtitle: Text(subtitle, style: AppTextStyles.bodyMedium),
+      trailing: const Icon(
+        Icons.chevron_right,
+        color: AppColors.textMuted,
+        size: 20,
+      ),
+    );
+  }
+}
+
+class _InviteQrSheet extends StatelessWidget {
+  final String code;
+
+  const _InviteQrSheet({required this.code});
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(24, 16, 24, 40),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Container(
+            width: 36,
+            height: 4,
+            margin: const EdgeInsets.only(bottom: 24),
+            decoration: BoxDecoration(
+              color: AppColors.cardBorder,
+              borderRadius: BorderRadius.circular(2),
+            ),
+          ),
+          const Text('Scan to Join Convoy', style: AppTextStyles.titleLarge),
+          const SizedBox(height: 6),
+          const Text(
+            'Point your camera at this code',
+            style: AppTextStyles.bodyMedium,
+          ),
+          const SizedBox(height: 24),
+          Container(
+            width: 232,
+            height: 232,
+            padding: const EdgeInsets.all(16),
+            decoration: BoxDecoration(
+              color: Colors.white,
+              borderRadius: BorderRadius.circular(16),
+            ),
+            child: QrImageView(
+              data: 'convoy:join:$code',
+              version: QrVersions.auto,
+              size: 200,
+              backgroundColor: Colors.white,
+              eyeStyle: const QrEyeStyle(
+                eyeShape: QrEyeShape.square,
+                color: Colors.black,
+              ),
+              dataModuleStyle: const QrDataModuleStyle(
+                dataModuleShape: QrDataModuleShape.square,
+                color: Colors.black,
+              ),
+            ),
+          ),
+          const SizedBox(height: 20),
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 12),
+            decoration: BoxDecoration(
+              color: AppColors.primaryGlow,
+              borderRadius: BorderRadius.circular(12),
+              border: Border.all(color: AppColors.primary),
+            ),
+            child: Text(
+              code,
+              style: const TextStyle(
+                fontFamily: 'Urbanist',
+                fontSize: 24,
+                fontWeight: FontWeight.w800,
+                color: AppColors.primaryLight,
+                letterSpacing: 4,
+              ),
+            ),
           ),
         ],
       ),

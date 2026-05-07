@@ -1,4 +1,7 @@
+import 'dart:io';
+import 'package:image_cropper/image_cropper.dart';
 import 'package:flutter/material.dart';
+import 'package:image_picker/image_picker.dart';
 import 'package:provider/provider.dart';
 import '../../core/auth_provider.dart' as app_auth;
 import '../../core/theme.dart';
@@ -16,6 +19,41 @@ class _ProfileScreenState extends State<ProfileScreen> {
   late TextEditingController _nameCtrl;
   late TextEditingController _carCtrl;
   bool _editing = false;
+  File? _avatarFile;
+
+  Future<void> _pickAvatar() async {
+    final picker = ImagePicker();
+    final picked = await picker.pickImage(
+      source: ImageSource.gallery,
+      imageQuality: 80,
+      maxWidth: 1600,
+      maxHeight: 1600,
+    );
+    if (picked == null) return;
+
+    final cropped = await ImageCropper().cropImage(
+      sourcePath: picked.path,
+      compressFormat: ImageCompressFormat.jpg,
+      compressQuality: 85,
+      uiSettings: [
+        AndroidUiSettings(
+          toolbarTitle: 'Adjust photo',
+          toolbarColor: AppColors.surface,
+          toolbarWidgetColor: Colors.white,
+          activeControlsWidgetColor: AppColors.primary,
+          backgroundColor: AppColors.background,
+          cropFrameColor: AppColors.primary,
+          cropGridColor: AppColors.cardBorder,
+          hideBottomControls: false,
+          lockAspectRatio: false,
+        ),
+      ],
+    );
+
+    if (cropped != null && mounted) {
+      setState(() => _avatarFile = File(cropped.path));
+    }
+  }
 
   @override
   void didChangeDependencies() {
@@ -67,7 +105,11 @@ class _ProfileScreenState extends State<ProfileScreen> {
             child: Column(
               children: [
                 // ─── Avatar ───────────────────────────────────────────────
-                _AvatarSection(name: provider.currentUserName),
+                _AvatarSection(
+                  name: provider.currentUserName,
+                  avatarFile: _avatarFile,
+                  onEditTap: _pickAvatar,
+                ),
                 const SizedBox(height: 28),
 
                 // ─── Info Card ────────────────────────────────────────────
@@ -109,52 +151,70 @@ class _ProfileScreenState extends State<ProfileScreen> {
 
 class _AvatarSection extends StatelessWidget {
   final String name;
-  const _AvatarSection({required this.name});
+  final File? avatarFile;
+  final VoidCallback onEditTap;
+  const _AvatarSection({
+    required this.name,
+    required this.avatarFile,
+    required this.onEditTap,
+  });
 
   @override
   Widget build(BuildContext context) {
     return Column(
       children: [
-        Stack(
-          children: [
-            Container(
-              width: 90,
-              height: 90,
-              decoration: BoxDecoration(
-                gradient: AppColors.primaryGradient,
-                shape: BoxShape.circle,
-                border: Border.all(
-                    color: AppColors.primary.withValues(alpha: 0.5), width: 3),
-              ),
-              child: Center(
-                child: Text(
-                  name.substring(0, 1).toUpperCase(),
-                  style: const TextStyle(
-                    fontFamily: 'Urbanist',
-                    fontSize: 36,
-                    fontWeight: FontWeight.w700,
-                    color: Colors.white,
-                  ),
-                ),
-              ),
-            ),
-            Positioned(
-              bottom: 0,
-              right: 0,
-              child: Container(
-                width: 28,
-                height: 28,
+        GestureDetector(
+          onTap: onEditTap,
+          child: Stack(
+            children: [
+              Container(
+                width: 90,
+                height: 90,
                 decoration: BoxDecoration(
-                  color: AppColors.accent,
+                  gradient: avatarFile == null ? AppColors.primaryGradient : null,
                   shape: BoxShape.circle,
                   border: Border.all(
-                      color: AppColors.background, width: 2),
+                      color: AppColors.primary.withValues(alpha: 0.5), width: 3),
                 ),
-                child: const Icon(Icons.edit,
-                    color: Colors.white, size: 14),
+                child: avatarFile != null
+                    ? ClipOval(
+                        child: Image.file(
+                          avatarFile!,
+                          width: 90,
+                          height: 90,
+                          fit: BoxFit.cover,
+                        ),
+                      )
+                    : Center(
+                        child: Text(
+                          name.substring(0, 1).toUpperCase(),
+                          style: const TextStyle(
+                            fontFamily: 'Urbanist',
+                            fontSize: 36,
+                            fontWeight: FontWeight.w700,
+                            color: Colors.white,
+                          ),
+                        ),
+                      ),
               ),
-            ),
-          ],
+              Positioned(
+                bottom: 0,
+                right: 0,
+                child: Container(
+                  width: 28,
+                  height: 28,
+                  decoration: BoxDecoration(
+                    color: AppColors.accent,
+                    shape: BoxShape.circle,
+                    border: Border.all(
+                        color: AppColors.background, width: 2),
+                  ),
+                  child: const Icon(Icons.edit,
+                      color: Colors.white, size: 14),
+                ),
+              ),
+            ],
+          ),
         ),
         const SizedBox(height: 12),
         Text(name, style: AppTextStyles.displayMedium),
@@ -371,13 +431,13 @@ class _SettingsCard extends StatelessWidget {
           _SettingsRow(
             icon: Icons.privacy_tip_outlined,
             label: 'Privacy & Safety',
-            onTap: () {},
+            onTap: () => _showPrivacySheet(context),
           ),
           const Divider(height: 1, indent: 52),
           _SettingsRow(
             icon: Icons.help_outline,
             label: 'Help & Support',
-            onTap: () {},
+            onTap: () => _showHelpSheet(context),
           ),
           const Divider(height: 1, indent: 52),
           _SettingsRow(
@@ -498,6 +558,12 @@ class _TripHistoryCard extends StatelessWidget {
                   trip: trip,
                   formatDuration: _formatDuration,
                   formatDate: _formatDate,
+                  onTap: () => _showTripSummarySheet(
+                    context,
+                    trip,
+                    _formatDuration(trip.duration),
+                    _formatDate(trip.date),
+                  ),
                 )),
         ],
       ),
@@ -509,58 +575,490 @@ class _TripRow extends StatelessWidget {
   final TripRecord trip;
   final String Function(Duration) formatDuration;
   final String Function(DateTime) formatDate;
+  final VoidCallback onTap;
 
   const _TripRow({
     required this.trip,
     required this.formatDuration,
     required this.formatDate,
+    required this.onTap,
   });
 
   @override
   Widget build(BuildContext context) {
+    return GestureDetector(
+      onTap: onTap,
+      child: Container(
+        margin: const EdgeInsets.only(bottom: 10),
+        padding: const EdgeInsets.all(12),
+        decoration: BoxDecoration(
+          color: AppColors.surfaceAlt,
+          borderRadius: BorderRadius.circular(12),
+          border: Border.all(color: AppColors.cardBorder),
+        ),
+        child: Row(
+          children: [
+            Container(
+              width: 38,
+              height: 38,
+              decoration: BoxDecoration(
+                color: AppColors.primaryGlow,
+                borderRadius: BorderRadius.circular(10),
+              ),
+              child: const Icon(Icons.directions_car,
+                  color: AppColors.primary, size: 18),
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(trip.convoyName,
+                      style: AppTextStyles.labelLarge,
+                      overflow: TextOverflow.ellipsis),
+                  const SizedBox(height: 2),
+                  Text(
+                    '${trip.memberCount} cars  •  '
+                    '${trip.distanceKm.toStringAsFixed(1)} km  •  '
+                    '${formatDuration(trip.duration)}',
+                    style: AppTextStyles.bodyMedium.copyWith(fontSize: 11),
+                  ),
+                ],
+              ),
+            ),
+            Column(
+              crossAxisAlignment: CrossAxisAlignment.end,
+              children: [
+                Text(
+                  formatDate(trip.date),
+                  style: AppTextStyles.labelSmall,
+                ),
+                const SizedBox(height: 6),
+                const Icon(
+                  Icons.chevron_right,
+                  color: AppColors.textMuted,
+                  size: 18,
+                ),
+              ],
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+void _showTripSummarySheet(
+  BuildContext context,
+  TripRecord trip,
+  String durationLabel,
+  String dateLabel,
+) {
+  showModalBottomSheet(
+    context: context,
+    backgroundColor: AppColors.surface,
+    shape: const RoundedRectangleBorder(
+      borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+    ),
+    builder: (_) => Padding(
+      padding: const EdgeInsets.fromLTRB(24, 16, 24, 32),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Center(
+            child: Container(
+              width: 36,
+              height: 4,
+              margin: const EdgeInsets.only(bottom: 20),
+              decoration: BoxDecoration(
+                color: AppColors.cardBorder,
+                borderRadius: BorderRadius.circular(2),
+              ),
+            ),
+          ),
+          Text(trip.convoyName, style: AppTextStyles.titleLarge),
+          const SizedBox(height: 6),
+          Text(dateLabel, style: AppTextStyles.bodyMedium),
+          const SizedBox(height: 20),
+          Row(
+            children: [
+              Expanded(
+                child: StatCard(
+                  icon: Icons.group_outlined,
+                  value: '${trip.memberCount}',
+                  label: 'Cars',
+                ),
+              ),
+              Expanded(
+                child: StatCard(
+                  icon: Icons.route_outlined,
+                  value: '${trip.distanceKm.toStringAsFixed(1)} km',
+                  label: 'Distance',
+                ),
+              ),
+              Expanded(
+                child: StatCard(
+                  icon: Icons.schedule_outlined,
+                  value: durationLabel,
+                  label: 'Duration',
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 20),
+          Container(
+            width: double.infinity,
+            padding: const EdgeInsets.all(16),
+            decoration: BoxDecoration(
+              color: AppColors.surfaceAlt,
+              borderRadius: BorderRadius.circular(14),
+              border: Border.all(color: AppColors.cardBorder),
+            ),
+            child: const Text(
+              'Trip summary shows your convoy size, total distance, and trip duration for that run.',
+              style: AppTextStyles.bodyMedium,
+            ),
+          ),
+        ],
+      ),
+    ),
+  );
+}
+
+// ─── Privacy & Safety Bottom Sheet ───────────────────────────────────────────
+void _showPrivacySheet(BuildContext context) {
+  showModalBottomSheet(
+    context: context,
+    backgroundColor: AppColors.surface,
+    isScrollControlled: true,
+    shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(24))),
+    builder: (_) => const _PrivacySheet(),
+  );
+}
+
+class _PrivacySheet extends StatefulWidget {
+  const _PrivacySheet();
+
+  @override
+  State<_PrivacySheet> createState() => _PrivacySheetState();
+}
+
+class _PrivacySheetState extends State<_PrivacySheet> {
+  bool _showInPublic = true;
+  bool _shareLocation = true;
+  bool _allowDirectJoin = false;
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(24, 16, 24, 40),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Center(
+            child: Container(
+              width: 36,
+              height: 4,
+              margin: const EdgeInsets.only(bottom: 20),
+              decoration: BoxDecoration(
+                color: AppColors.cardBorder,
+                borderRadius: BorderRadius.circular(2),
+              ),
+            ),
+          ),
+          Row(
+            children: [
+              const Icon(Icons.privacy_tip_outlined,
+                  color: AppColors.primary, size: 22),
+              const SizedBox(width: 10),
+              const Text('Privacy & Safety',
+                  style: AppTextStyles.titleLarge),
+            ],
+          ),
+          const SizedBox(height: 20),
+          _PrivacyToggle(
+            icon: Icons.public,
+            title: 'Appear in public convoys',
+            subtitle: 'Others can discover and request to join your convoy',
+            value: _showInPublic,
+            onChanged: (v) => setState(() => _showInPublic = v),
+          ),
+          const Divider(height: 24, color: AppColors.cardBorder),
+          _PrivacyToggle(
+            icon: Icons.location_on_outlined,
+            title: 'Share live location',
+            subtitle: 'Convoy members can see your position on the map',
+            value: _shareLocation,
+            onChanged: (v) => setState(() => _shareLocation = v),
+          ),
+          const Divider(height: 24, color: AppColors.cardBorder),
+          _PrivacyToggle(
+            icon: Icons.person_add_outlined,
+            title: 'Allow direct join without approval',
+            subtitle: 'Anyone with your code can join without confirmation',
+            value: _allowDirectJoin,
+            onChanged: (v) => setState(() => _allowDirectJoin = v),
+          ),
+          const SizedBox(height: 24),
+          SizedBox(
+            width: double.infinity,
+            child: ElevatedButton(
+              style: ElevatedButton.styleFrom(
+                minimumSize: const Size(88, 48),
+                backgroundColor: AppColors.primary,
+                foregroundColor: Colors.white,
+                shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(12)),
+              ),
+              onPressed: () => Navigator.pop(context),
+              child: const Text('Save Preferences',
+                  style: TextStyle(
+                      fontFamily: 'Urbanist', fontWeight: FontWeight.w600)),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _PrivacyToggle extends StatelessWidget {
+  final IconData icon;
+  final String title;
+  final String subtitle;
+  final bool value;
+  final ValueChanged<bool> onChanged;
+
+  const _PrivacyToggle({
+    required this.icon,
+    required this.title,
+    required this.subtitle,
+    required this.value,
+    required this.onChanged,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Row(
+      children: [
+        Icon(icon, color: AppColors.textSecondary, size: 20),
+        const SizedBox(width: 12),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(title, style: AppTextStyles.bodyLarge),
+              Text(subtitle, style: AppTextStyles.bodyMedium),
+            ],
+          ),
+        ),
+        Switch(
+          value: value,
+          onChanged: onChanged,
+          activeThumbColor: AppColors.primary,
+        ),
+      ],
+    );
+  }
+}
+
+// ─── Help & Support Bottom Sheet ─────────────────────────────────────────────
+void _showHelpSheet(BuildContext context) {
+  showModalBottomSheet(
+    context: context,
+    backgroundColor: AppColors.surface,
+    isScrollControlled: true,
+    shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(24))),
+    builder: (_) => const _HelpSheet(),
+  );
+}
+
+class _HelpSheet extends StatelessWidget {
+  const _HelpSheet();
+
+  @override
+  Widget build(BuildContext context) {
+    return DraggableScrollableSheet(
+      expand: false,
+      initialChildSize: 0.6,
+      maxChildSize: 0.9,
+      minChildSize: 0.4,
+      builder: (_, controller) => Padding(
+        padding: const EdgeInsets.fromLTRB(24, 16, 24, 40),
+        child: ListView(
+          controller: controller,
+          children: [
+            Center(
+              child: Container(
+                width: 36,
+                height: 4,
+                margin: const EdgeInsets.only(bottom: 20),
+                decoration: BoxDecoration(
+                  color: AppColors.cardBorder,
+                  borderRadius: BorderRadius.circular(2),
+                ),
+              ),
+            ),
+            Row(
+              children: [
+                const Icon(Icons.help_outline,
+                    color: AppColors.primary, size: 22),
+                const SizedBox(width: 10),
+                const Text('Help & Support',
+                    style: AppTextStyles.titleLarge),
+              ],
+            ),
+            const SizedBox(height: 20),
+            const Text('Frequently Asked Questions',
+                style: AppTextStyles.titleMedium),
+            const SizedBox(height: 12),
+            ..._faqs.map((faq) => _FaqTile(
+                  question: faq['q']!,
+                  answer: faq['a']!,
+                )),
+            const SizedBox(height: 24),
+            const Divider(color: AppColors.cardBorder),
+            const SizedBox(height: 16),
+            const Text('Contact Us', style: AppTextStyles.titleMedium),
+            const SizedBox(height: 12),
+            _HelpActionTile(
+              icon: Icons.email_outlined,
+              label: 'Email Support',
+              subtitle: 'support@convoy-app.com',
+              onTap: () {},
+            ),
+            const SizedBox(height: 8),
+            _HelpActionTile(
+              icon: Icons.bug_report_outlined,
+              label: 'Report a Bug',
+              subtitle: 'Help us improve the app',
+              onTap: () {},
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+const _faqs = [
+  {
+    'q': 'How do I create a convoy?',
+    'a':
+        'Tap the Convoy tab, enter a name and optional destination, then tap "Create & Start Convoy". Share the invite code or QR with your group.',
+  },
+  {
+    'q': 'How does my group join?',
+    'a':
+        'Share your invite code (shown on the Home screen after creating). Others enter it in the "Join Convoy" tab.',
+  },
+  {
+    'q': 'Why is my location not updating?',
+    'a':
+        'Ensure location permission is set to "Allow all the time" in your device settings for Convoy.',
+  },
+  {
+    'q': 'How do I end a convoy?',
+    'a':
+        'The lead driver can tap "End Trip" on the Home screen. Members can leave individually using "Leave Convoy".',
+  },
+  {
+    'q': 'Does Convoy work without internet?',
+    'a':
+        'An internet connection is required for real-time location sharing and convoy coordination.',
+  },
+];
+
+class _FaqTile extends StatefulWidget {
+  final String question;
+  final String answer;
+  const _FaqTile({required this.question, required this.answer});
+
+  @override
+  State<_FaqTile> createState() => _FaqTileState();
+}
+
+class _FaqTileState extends State<_FaqTile> {
+  bool _expanded = false;
+
+  @override
+  Widget build(BuildContext context) {
     return Container(
-      margin: const EdgeInsets.only(bottom: 10),
-      padding: const EdgeInsets.all(12),
+      margin: const EdgeInsets.only(bottom: 8),
       decoration: BoxDecoration(
         color: AppColors.surfaceAlt,
         borderRadius: BorderRadius.circular(12),
         border: Border.all(color: AppColors.cardBorder),
       ),
-      child: Row(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Container(
-            width: 38,
-            height: 38,
-            decoration: BoxDecoration(
-              color: AppColors.primaryGlow,
-              borderRadius: BorderRadius.circular(10),
+          ListTile(
+            title: Text(widget.question, style: AppTextStyles.bodyLarge),
+            trailing: Icon(
+              _expanded ? Icons.expand_less : Icons.expand_more,
+              color: AppColors.textMuted,
             ),
-            child: const Icon(Icons.directions_car,
-                color: AppColors.primary, size: 18),
+            onTap: () => setState(() => _expanded = !_expanded),
+            contentPadding:
+                const EdgeInsets.symmetric(horizontal: 16, vertical: 2),
           ),
-          const SizedBox(width: 12),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(trip.convoyName,
-                    style: AppTextStyles.labelLarge,
-                    overflow: TextOverflow.ellipsis),
-                const SizedBox(height: 2),
-                Text(
-                  '${trip.memberCount} cars  •  '
-                  '${trip.distanceKm.toStringAsFixed(1)} km  •  '
-                  '${formatDuration(trip.duration)}',
-                  style: AppTextStyles.bodyMedium.copyWith(fontSize: 11),
-                ),
-              ],
+          if (_expanded)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 0, 16, 14),
+              child: Text(widget.answer, style: AppTextStyles.bodyMedium),
             ),
-          ),
-          Text(
-            formatDate(trip.date),
-            style: AppTextStyles.labelSmall,
-          ),
         ],
+      ),
+    );
+  }
+}
+
+class _HelpActionTile extends StatelessWidget {
+  final IconData icon;
+  final String label;
+  final String subtitle;
+  final VoidCallback onTap;
+
+  const _HelpActionTile({
+    required this.icon,
+    required this.label,
+    required this.subtitle,
+    required this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return GestureDetector(
+      onTap: onTap,
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+        decoration: BoxDecoration(
+          color: AppColors.surfaceAlt,
+          borderRadius: BorderRadius.circular(12),
+          border: Border.all(color: AppColors.cardBorder),
+        ),
+        child: Row(
+          children: [
+            Icon(icon, color: AppColors.primary, size: 20),
+            const SizedBox(width: 14),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(label, style: AppTextStyles.bodyLarge),
+                  Text(subtitle, style: AppTextStyles.bodyMedium),
+                ],
+              ),
+            ),
+            const Icon(Icons.chevron_right,
+                color: AppColors.textMuted, size: 20),
+          ],
+        ),
       ),
     );
   }

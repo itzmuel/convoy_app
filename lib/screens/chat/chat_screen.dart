@@ -81,37 +81,40 @@ class _ChatScreenState extends State<ChatScreen> {
           body: Column(
             children: [
               // ─── Quick Action Chips ────────────────────────────────────
-              SizedBox(
-                height: 44,
-                child: ListView.separated(
-                  scrollDirection: Axis.horizontal,
-                  padding: const EdgeInsets.symmetric(horizontal: 16),
-                  itemCount: _quickActions.length,
-                  separatorBuilder: (_, __) =>
-                      const SizedBox(width: 8),
-                  itemBuilder: (_, i) {
-                    return GestureDetector(
-                      onTap: () {
-                        provider.sendQuickAction(_quickActions[i]);
-                        _scrollToBottom();
-                      },
-                      child: Container(
-                        padding: const EdgeInsets.symmetric(
-                            horizontal: 14, vertical: 8),
-                        decoration: BoxDecoration(
-                          color: AppColors.surfaceAlt,
-                          borderRadius: BorderRadius.circular(20),
-                          border: Border.all(
-                              color: AppColors.cardBorder),
-                        ),
-                        child: Text(
-                          _quickActions[i],
-                          style: AppTextStyles.labelSmall.copyWith(
-                              color: AppColors.textPrimary),
+              SingleChildScrollView(
+                scrollDirection: Axis.horizontal,
+                padding: const EdgeInsets.symmetric(horizontal: 16),
+                child: Row(
+                  children: [
+                    for (final action in _quickActions) ...[
+                      GestureDetector(
+                        onTap: () {
+                          provider.sendQuickAction(action);
+                          _scrollToBottom();
+                        },
+                        child: Container(
+                          constraints: const BoxConstraints(minHeight: 38),
+                          padding: const EdgeInsets.symmetric(
+                              horizontal: 14, vertical: 9),
+                          decoration: BoxDecoration(
+                            color: AppColors.surfaceAlt,
+                            borderRadius: BorderRadius.circular(20),
+                            border: Border.all(
+                                color: AppColors.cardBorder),
+                          ),
+                          child: Center(
+                            child: Text(
+                              action,
+                              style: AppTextStyles.labelSmall.copyWith(
+                                  color: AppColors.textPrimary),
+                            ),
+                          ),
                         ),
                       ),
-                    );
-                  },
+                      if (action != _quickActions.last)
+                        const SizedBox(width: 8),
+                    ],
+                  ],
                 ),
               ),
               const SizedBox(height: 8),
@@ -189,52 +192,59 @@ class _MessageBubble extends StatelessWidget {
 
     return Padding(
       padding: const EdgeInsets.only(bottom: 12),
-      child: Row(
-        mainAxisAlignment:
-            isMe ? MainAxisAlignment.end : MainAxisAlignment.start,
-        crossAxisAlignment: CrossAxisAlignment.end,
+      child: Column(
+        crossAxisAlignment:
+            isMe ? CrossAxisAlignment.end : CrossAxisAlignment.start,
         children: [
-          if (!isMe) ...[
-            _Avatar(name: message.senderName),
-            const SizedBox(width: 8),
-          ],
-          Column(
-            crossAxisAlignment: isMe
-                ? CrossAxisAlignment.end
-                : CrossAxisAlignment.start,
+          Row(
+            mainAxisAlignment:
+                isMe ? MainAxisAlignment.end : MainAxisAlignment.start,
+            mainAxisSize: MainAxisSize.min,
             children: [
-              if (!isMe)
-                Padding(
-                  padding: const EdgeInsets.only(bottom: 4),
-                  child: Text(message.senderName,
-                      style: AppTextStyles.labelSmall),
+              if (!isMe) ...[
+                _Avatar(
+                  name: message.senderName,
+                  avatarUrl: message.senderAvatar,
                 ),
-              Container(
-                constraints: BoxConstraints(
-                  maxWidth: MediaQuery.of(context).size.width * 0.65,
-                ),
-                padding: const EdgeInsets.symmetric(
-                    horizontal: 14, vertical: 10),
-                decoration: BoxDecoration(
-                  gradient: isMe ? AppColors.primaryGradient : null,
-                  color: isMe ? null : AppColors.surfaceAlt,
-                  borderRadius: BorderRadius.only(
-                    topLeft: const Radius.circular(16),
-                    topRight: const Radius.circular(16),
-                    bottomLeft: Radius.circular(isMe ? 16 : 4),
-                    bottomRight: Radius.circular(isMe ? 4 : 16),
-                  ),
-                ),
-                child: Text(
-                  message.text,
-                  style: AppTextStyles.bodyLarge.copyWith(fontSize: 14),
-                ),
+                const SizedBox(width: 8),
+              ],
+              Text(
+                message.senderName,
+                style: AppTextStyles.labelSmall,
               ),
-              const SizedBox(height: 3),
-              Text(time, style: AppTextStyles.labelSmall),
+              if (isMe) ...[
+                const SizedBox(width: 8),
+                _Avatar(
+                  name: message.senderName,
+                  avatarUrl: message.senderAvatar,
+                ),
+              ],
             ],
           ),
-          if (isMe) const SizedBox(width: 8),
+          const SizedBox(height: 4),
+          Container(
+            constraints: BoxConstraints(
+              maxWidth: MediaQuery.of(context).size.width * 0.7,
+            ),
+            padding: const EdgeInsets.symmetric(
+                horizontal: 14, vertical: 10),
+            decoration: BoxDecoration(
+              gradient: isMe ? AppColors.primaryGradient : null,
+              color: isMe ? null : AppColors.surfaceAlt,
+              borderRadius: BorderRadius.only(
+                topLeft: const Radius.circular(16),
+                topRight: const Radius.circular(16),
+                bottomLeft: Radius.circular(isMe ? 16 : 4),
+                bottomRight: Radius.circular(isMe ? 4 : 16),
+              ),
+            ),
+            child: Text(
+              message.text,
+              style: AppTextStyles.bodyLarge.copyWith(fontSize: 14),
+            ),
+          ),
+          const SizedBox(height: 3),
+          Text(time, style: AppTextStyles.labelSmall),
         ],
       ),
     );
@@ -243,7 +253,9 @@ class _MessageBubble extends StatelessWidget {
 
 class _Avatar extends StatelessWidget {
   final String name;
-  const _Avatar({required this.name});
+  final String? avatarUrl;
+
+  const _Avatar({required this.name, this.avatarUrl});
 
   @override
   Widget build(BuildContext context) {
@@ -254,17 +266,26 @@ class _Avatar extends StatelessWidget {
         color: AppColors.surfaceAlt,
         shape: BoxShape.circle,
       ),
-      child: Center(
-        child: Text(
-          name.substring(0, 1),
-          style: const TextStyle(
-            fontFamily: 'Urbanist',
-            fontSize: 12,
-            fontWeight: FontWeight.w700,
-            color: AppColors.textSecondary,
-          ),
-        ),
-      ),
+      child: avatarUrl != null
+          ? ClipOval(
+              child: Image.network(
+                avatarUrl!,
+                width: 28,
+                height: 28,
+                fit: BoxFit.cover,
+              ),
+            )
+          : Center(
+              child: Text(
+                name.substring(0, 1),
+                style: const TextStyle(
+                  fontFamily: 'Urbanist',
+                  fontSize: 12,
+                  fontWeight: FontWeight.w700,
+                  color: AppColors.textSecondary,
+                ),
+              ),
+            ),
     );
   }
 }
