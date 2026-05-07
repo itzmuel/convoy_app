@@ -1,13 +1,119 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
+import 'package:qr_flutter/qr_flutter.dart';
 import '../../core/theme.dart';
 import '../../core/models.dart';
 import '../../core/convoy_provider.dart';
 import '../../widgets/shared_widgets.dart';
 import '../map/map_screen.dart';
 
-class HomeScreen extends StatelessWidget {
+class HomeScreen extends StatefulWidget {
   const HomeScreen({super.key});
+
+  @override
+  State<HomeScreen> createState() => _HomeScreenState();
+}
+
+class _HomeScreenState extends State<HomeScreen> {
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final provider = context.read<ConvoyProvider>();
+    if (provider.recentInviteCode != null) {
+      final code = provider.recentInviteCode!;
+      provider.clearRecentInviteCode();
+      // Show after the current frame is done building
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _showInviteDialog(context, code);
+      });
+    }
+  }
+
+  void _showInviteDialog(BuildContext context, String code) {
+    showDialog(
+      context: context,
+      barrierDismissible: false,
+      builder: (_) => Dialog(
+        backgroundColor: AppColors.surface,
+        shape:
+            RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+        child: Padding(
+          padding: const EdgeInsets.all(24),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const Text('Convoy Created!', style: AppTextStyles.titleLarge),
+              const SizedBox(height: 12),
+              const Text('Share this code or QR with your crew:',
+                  style: AppTextStyles.bodyMedium),
+              const SizedBox(height: 16),
+              Container(
+                width: 184,
+                height: 184,
+                padding: const EdgeInsets.all(12),
+                decoration: BoxDecoration(
+                  color: Colors.white,
+                  borderRadius: BorderRadius.circular(12),
+                ),
+                child: QrImageView(
+                  data: 'convoy:join:$code',
+                  version: QrVersions.auto,
+                  size: 160,
+                  backgroundColor: Colors.white,
+                  eyeStyle: const QrEyeStyle(
+                      eyeShape: QrEyeShape.square, color: Colors.black),
+                  dataModuleStyle: const QrDataModuleStyle(
+                      dataModuleShape: QrDataModuleShape.square,
+                      color: Colors.black),
+                ),
+              ),
+              const SizedBox(height: 16),
+              Container(
+                padding: const EdgeInsets.symmetric(
+                    horizontal: 24, vertical: 16),
+                decoration: BoxDecoration(
+                  color: AppColors.primaryGlow,
+                  borderRadius: BorderRadius.circular(14),
+                  border: Border.all(color: AppColors.primary),
+                ),
+                child: Text(
+                  code,
+                  style: const TextStyle(
+                    fontFamily: 'Urbanist',
+                    fontSize: 28,
+                    fontWeight: FontWeight.w800,
+                    color: AppColors.primaryLight,
+                    letterSpacing: 4,
+                  ),
+                ),
+              ),
+              const SizedBox(height: 20),
+              Row(
+                mainAxisAlignment: MainAxisAlignment.end,
+                children: [
+                  TextButton(
+                    onPressed: () =>
+                        Clipboard.setData(ClipboardData(text: code)),
+                    child: const Text('Copy Code'),
+                  ),
+                  const SizedBox(width: 8),
+                  ElevatedButton(
+                    style: ElevatedButton.styleFrom(
+                      minimumSize: const Size(88, 36),
+                    ),
+                    onPressed: () =>
+                        Navigator.of(context, rootNavigator: true).pop(),
+                    child: const Text("Let's Go!"),
+                  ),
+                ],
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -71,6 +177,44 @@ class HomeScreen extends StatelessWidget {
                     ),
                   ),
                 ),
+
+                if (provider.hasSyncIssue)
+                  SliverToBoxAdapter(
+                    child: Padding(
+                      padding: const EdgeInsets.fromLTRB(20, 12, 20, 0),
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(
+                            horizontal: 12, vertical: 10),
+                        decoration: BoxDecoration(
+                          color: AppColors.warning.withValues(alpha: 0.14),
+                          borderRadius: BorderRadius.circular(12),
+                          border: Border.all(
+                            color: AppColors.warning.withValues(alpha: 0.55),
+                          ),
+                        ),
+                        child: Row(
+                          children: [
+                            const Icon(
+                              Icons.wifi_off_rounded,
+                              color: AppColors.warning,
+                              size: 16,
+                            ),
+                            const SizedBox(width: 8),
+                            Expanded(
+                              child: Text(
+                                provider.syncIssueMessage ??
+                                    'Connection interrupted. Reconnecting...',
+                                style: AppTextStyles.bodyMedium.copyWith(
+                                  fontSize: 12,
+                                  color: AppColors.textPrimary,
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ),
 
                 const SliverToBoxAdapter(child: SizedBox(height: 20)),
 
@@ -155,20 +299,31 @@ class HomeScreen extends StatelessWidget {
 
                 const SliverToBoxAdapter(child: SizedBox(height: 12)),
 
-                // ─── Leave Convoy ────────────────────────────────────────────
+                // ─── Trip Controls ───────────────────────────────────────────
                 if (convoy != null)
                   SliverToBoxAdapter(
                     child: Padding(
                       padding: const EdgeInsets.symmetric(horizontal: 20),
-                      child: TextButton.icon(
-                        icon: const Icon(Icons.logout,
-                            color: AppColors.danger, size: 16),
-                        label: const Text(
-                          'Leave Convoy',
-                          style: TextStyle(color: AppColors.danger),
-                        ),
-                        onPressed: () => _confirmLeave(context, provider),
-                      ),
+                      child: convoy.leadDriverId == provider.currentUserId
+                          ? ElevatedButton.icon(
+                              style: ElevatedButton.styleFrom(
+                                backgroundColor: AppColors.danger,
+                                foregroundColor: Colors.white,
+                              ),
+                              icon: const Icon(Icons.stop_circle_outlined,
+                                  size: 18),
+                              label: const Text('End Trip'),
+                              onPressed: () => _confirmEndTrip(context, provider),
+                            )
+                          : TextButton.icon(
+                              icon: const Icon(Icons.logout,
+                                  color: AppColors.danger, size: 16),
+                              label: const Text(
+                                'Leave Convoy',
+                                style: TextStyle(color: AppColors.danger),
+                              ),
+                              onPressed: () => _confirmLeave(context, provider),
+                            ),
                     ),
                   ),
 
@@ -202,6 +357,35 @@ class HomeScreen extends StatelessWidget {
               provider.leaveConvoy();
             },
             child: const Text('Leave',
+                style: TextStyle(color: AppColors.danger)),
+          ),
+        ],
+      ),
+    );
+  }
+
+  void _confirmEndTrip(BuildContext context, ConvoyProvider provider) {
+    showDialog(
+      context: context,
+      builder: (_) => AlertDialog(
+        backgroundColor: AppColors.surface,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+        title: const Text('End Trip?', style: AppTextStyles.titleLarge),
+        content: const Text(
+          'This will end the convoy for everyone.',
+          style: AppTextStyles.bodyMedium,
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context),
+            child: const Text('Cancel'),
+          ),
+          TextButton(
+            onPressed: () {
+              Navigator.pop(context);
+              provider.endTrip();
+            },
+            child: const Text('End Trip',
                 style: TextStyle(color: AppColors.danger)),
           ),
         ],

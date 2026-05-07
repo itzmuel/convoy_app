@@ -1,0 +1,9 @@
+{
+  "java.project.sourcePaths": [],
+  "java.project.referencedLibraries": [],
+  "java.configuration.updateBuildConfiguration": "disabled",
+  "java.import.exclusions": [
+    "**/android/**"
+  ],
+  "sarif-viewer.connectToGithubCodeScanning": "off"
+}

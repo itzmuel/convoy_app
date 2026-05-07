@@ -32,7 +32,7 @@ class _NoConvoyView extends StatelessWidget {
     return Scaffold(
       backgroundColor: AppColors.background,
       body: SafeArea(
-        child: Padding(
+        child: SingleChildScrollView(
           padding: const EdgeInsets.all(24),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
@@ -69,6 +69,7 @@ class _NoConvoyView extends StatelessWidget {
               const SizedBox(height: 24),
               // Toggle
               const _CreateJoinToggle(),
+              const SizedBox(height: 24),
             ],
           ),
         ),
@@ -271,11 +272,7 @@ class _CreateConvoyFormState extends State<_CreateConvoyForm> {
             ),
           ],
         ),
-        const SizedBox(height: 24),
-        // Invite section
-        const _FieldLabel(label: 'Invite Your Group'),
-        const SizedBox(height: 12),
-        const _InviteOptions(),        const SizedBox(height: 28),
+        const SizedBox(height: 28),
         // Create Button
         GradientButton(
           label: 'Create & Start Convoy  →',
@@ -287,91 +284,18 @@ class _CreateConvoyFormState extends State<_CreateConvoyForm> {
               );
               return;
             }
-            final code = await provider.createConvoy(
+            await provider.createConvoy(
               name: _nameCtrl.text.trim(),
               destination: _destCtrl.text.trim().isEmpty
                   ? null
                   : _destCtrl.text.trim(),
               isPublic: _isPublic,
             );
-            if (context.mounted) _showCreatedDialog(context, code);
+            // HomeScreen will show automatically since inConvoy is now true.
+            // The invite code dialog is shown from HomeScreen via recentInviteCode.
           },
         ),
       ],
-    );
-  }
-
-  void _showCreatedDialog(BuildContext context, String code) {
-    showDialog(
-      context: context,
-      builder: (_) => AlertDialog(
-        backgroundColor: AppColors.surface,
-        shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(20)),
-        title: const Text('Convoy Created!',
-            style: AppTextStyles.titleLarge),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            const Text('Share this code or QR with your crew:',
-                style: AppTextStyles.bodyMedium),
-            const SizedBox(height: 16),
-            Container(
-              padding: const EdgeInsets.all(12),
-              decoration: BoxDecoration(
-                color: Colors.white,
-                borderRadius: BorderRadius.circular(12),
-              ),
-              child: QrImageView(
-                data: 'convoy:join:$code',
-                version: QrVersions.auto,
-                size: 160,
-                backgroundColor: Colors.white,
-                eyeStyle: const QrEyeStyle(
-                  eyeShape: QrEyeShape.square,
-                  color: Colors.black,
-                ),
-                dataModuleStyle: const QrDataModuleStyle(
-                  dataModuleShape: QrDataModuleShape.square,
-                  color: Colors.black,
-                ),
-              ),
-            ),
-            const SizedBox(height: 16),
-            Container(
-              padding: const EdgeInsets.symmetric(
-                  horizontal: 24, vertical: 16),
-              decoration: BoxDecoration(
-                color: AppColors.primaryGlow,
-                borderRadius: BorderRadius.circular(14),
-                border: Border.all(color: AppColors.primary),
-              ),
-              child: Text(
-                code,
-                style: const TextStyle(
-                  fontFamily: 'Urbanist',
-                  fontSize: 28,
-                  fontWeight: FontWeight.w800,
-                  color: AppColors.primaryLight,
-                  letterSpacing: 4,
-                ),
-              ),
-            ),
-          ],
-        ),
-        actions: [
-          TextButton(
-            onPressed: () {
-              Clipboard.setData(ClipboardData(text: code));
-            },
-            child: const Text('Copy Code'),
-          ),
-          ElevatedButton(
-            onPressed: () => Navigator.pop(context),
-            child: const Text('Let\'s Go!'),
-          ),
-        ],
-      ),
     );
   }
 }
@@ -654,24 +578,28 @@ class _QrSheet extends StatelessWidget {
             style: AppTextStyles.bodyMedium,
           ),
           const SizedBox(height: 24),
-          Container(
-            padding: const EdgeInsets.all(16),
-            decoration: BoxDecoration(
-              color: Colors.white,
-              borderRadius: BorderRadius.circular(16),
-            ),
-            child: QrImageView(
-              data: 'convoy:join:$code',
-              version: QrVersions.auto,
-              size: 200,
-              backgroundColor: Colors.white,
-              eyeStyle: const QrEyeStyle(
-                eyeShape: QrEyeShape.square,
-                color: Colors.black,
+          SizedBox(
+            width: 232,
+            height: 232,
+            child: Container(
+              padding: const EdgeInsets.all(16),
+              decoration: BoxDecoration(
+                color: Colors.white,
+                borderRadius: BorderRadius.circular(16),
               ),
-              dataModuleStyle: const QrDataModuleStyle(
-                dataModuleShape: QrDataModuleShape.square,
-                color: Colors.black,
+              child: QrImageView(
+                data: 'convoy:join:$code',
+                version: QrVersions.auto,
+                size: 200,
+                backgroundColor: Colors.white,
+                eyeStyle: const QrEyeStyle(
+                  eyeShape: QrEyeShape.square,
+                  color: Colors.black,
+                ),
+                dataModuleStyle: const QrDataModuleStyle(
+                  dataModuleShape: QrDataModuleShape.square,
+                  color: Colors.black,
+                ),
               ),
             ),
           ),
@@ -832,66 +760,4 @@ class _TypeChip extends StatelessWidget {
   }
 }
 
-class _InviteOptions extends StatelessWidget {
-  const _InviteOptions();
 
-  @override
-  Widget build(BuildContext context) {
-    return const Row(
-      children: [
-        Expanded(
-          child: _InviteOption(
-            icon: Icons.qr_code,
-            label: 'QR Code',
-          ),
-        ),
-        SizedBox(width: 10),
-        Expanded(
-          child: _InviteOption(
-            icon: Icons.link,
-            label: 'Copy Link',
-          ),
-        ),
-        SizedBox(width: 10),
-        Expanded(
-          child: _InviteOption(
-            icon: Icons.share,
-            label: 'Share Invite',
-          ),
-        ),
-      ],
-    );
-  }
-}
-
-class _InviteOption extends StatelessWidget {
-  final IconData icon;
-  final String label;
-
-  const _InviteOption({
-    required this.icon,
-    required this.label,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.symmetric(vertical: 16),
-      decoration: BoxDecoration(
-        color: AppColors.surfaceAlt,
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: AppColors.cardBorder),
-      ),
-      child: Column(
-        children: [
-          Icon(icon, color: AppColors.textMuted, size: 22),
-          const SizedBox(height: 6),
-          Text(label,
-              style: AppTextStyles.labelSmall
-                  .copyWith(color: AppColors.textMuted),
-              textAlign: TextAlign.center),
-        ],
-      ),
-    );
-  }
-}

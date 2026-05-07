@@ -50,6 +50,14 @@ class ConvoyProvider extends ChangeNotifier {
   bool get inConvoy => _activeConvoy != null;
   bool get isLeadDriver => _activeConvoy?.leadDriverId == _currentUserId;
 
+  // ─── Recent Invite Code (shown by HomeScreen after creation) ────────────────
+  String? _recentInviteCode;
+  String? get recentInviteCode => _recentInviteCode;
+  void clearRecentInviteCode() {
+    _recentInviteCode = null;
+    // No notifyListeners() — no widget needs to rebuild when this is cleared.
+  }
+
   // ─── Chat ───────────────────────────────────────────────────────────────────
   final List<ChatMessage> _messages = [];
   List<ChatMessage> get messages => List.unmodifiable(_messages);
@@ -59,10 +67,14 @@ class ConvoyProvider extends ChangeNotifier {
   StreamSubscription<QuerySnapshot<Map<String, dynamic>>>? _messagesListener;
   StreamSubscription<QuerySnapshot<Map<String, dynamic>>>? _trailListener;
   StreamSubscription<DocumentSnapshot<Map<String, dynamic>>>? _convoyListener;
+  bool _hasSyncIssue = false;
+  String? _syncIssueMessage;
+  bool get hasSyncIssue => _hasSyncIssue;
+  String? get syncIssueMessage => _syncIssueMessage;
 
   // ─── Location ───────────────────────────────────────────────────────────────
   StreamSubscription<Position>? _locationListener;
-
+  int _trailWriteCount = 0; // throttle trail writes to every 3rd position update
   // ─── Demo Mode ──────────────────────────────────────────────────────────────
   Timer? _simTimer;
   final Random _rng = Random();
@@ -75,12 +87,87 @@ class ConvoyProvider extends ChangeNotifier {
   Future<void> init() async {
     final uid = _auth.currentUser?.uid;
     if (uid == null) return;
-    final doc = await _db.collection('users').doc(uid).get();
-    final data = doc.data();
-    _currentUserName = (data?['name'] as String?) ?? 'Driver';
-    _currentCarNickname = (data?['carNickname'] as String?) ?? 'My Car';
-    await _loadTripHistory();
+    String? activeConvoyId;
+    try {
+      final doc = await _db.collection('users').doc(uid).get();
+      final data = doc.data();
+      _currentUserName = (data?['name'] as String?) ?? 'Driver';
+      _currentCarNickname = (data?['carNickname'] as String?) ?? 'My Car';
+      activeConvoyId = data?['activeConvoyId'] as String?;
+    } catch (_) {
+      _currentUserName = 'Driver';
+      _currentCarNickname = 'My Car';
+    }
+    try {
+      await _loadTripHistory();
+    } catch (_) {
+      // Ignore — index may not exist yet on first run
+    }
+    if (activeConvoyId != null && activeConvoyId.isNotEmpty) {
+      await _restoreActiveConvoy(activeConvoyId);
+    }
     notifyListeners();
+  }
+
+  Future<void> _restoreActiveConvoy(String convoyId) async {
+    try {
+      final convoyDoc = await _db.collection('convoys').doc(convoyId).get();
+      if (!convoyDoc.exists) {
+        await _setActiveConvoyForCurrentUser(null);
+        return;
+      }
+
+      final data = convoyDoc.data()!;
+      final status = _parseStatus(data['status'] as String? ?? 'active');
+      if (status != ConvoyStatus.active) {
+        await _setActiveConvoyForCurrentUser(null);
+        return;
+      }
+
+      final membersSnap = await _db
+          .collection('convoys')
+          .doc(convoyId)
+          .collection('members')
+          .get();
+
+      final members = membersSnap.docs
+          .map((doc) => _memberFromDoc(doc.data()))
+          .toList();
+      members.sort((a, b) => a.position.compareTo(b.position));
+
+      final isCurrentUserMember =
+          members.any((member) => member.id == _currentUserId);
+      if (!isCurrentUserMember) {
+        await _setActiveConvoyForCurrentUser(null);
+        return;
+      }
+
+      _activeConvoy = Convoy(
+        id: convoyId,
+        name: (data['name'] as String?) ?? 'Convoy',
+        inviteCode: (data['inviteCode'] as String?) ?? '',
+        leadDriverId: (data['leadDriverId'] as String?) ?? '',
+        members: members,
+        status: status,
+        destination: data['destination'] as String?,
+        distanceRemainingKm: (data['distanceRemainingKm'] as num?)?.toDouble(),
+        averageSpeedKmh: ((data['averageSpeedKmh'] as num?) ?? 0).toDouble(),
+        startedAt: (data['startedAt'] as Timestamp?)?.toDate(),
+      );
+
+      _startFirestoreListeners(convoyId);
+      _startLocationTracking(convoyId);
+    } catch (_) {
+      await _setActiveConvoyForCurrentUser(null);
+    }
+  }
+
+  Future<void> _setActiveConvoyForCurrentUser(String? convoyId) async {
+    final uid = _auth.currentUser?.uid;
+    if (uid == null) return;
+    await _db.collection('users').doc(uid).set({
+      'activeConvoyId': convoyId,
+    }, SetOptions(merge: true)).catchError((_) {});
   }
 
   Future<void> _loadTripHistory() async {
@@ -180,6 +267,8 @@ class ConvoyProvider extends ChangeNotifier {
       startedAt: now,
     );
 
+    _recentInviteCode = code;
+    await _setActiveConvoyForCurrentUser(convoyId);
     _startFirestoreListeners(convoyId);
     _startLocationTracking(convoyId);
     notifyListeners();
@@ -257,6 +346,7 @@ class ConvoyProvider extends ChangeNotifier {
         startedAt: (data['startedAt'] as Timestamp?)?.toDate(),
       );
 
+      await _setActiveConvoyForCurrentUser(convoyId);
       _startFirestoreListeners(convoyId);
       _startLocationTracking(convoyId);
       notifyListeners();
@@ -295,11 +385,7 @@ class ConvoyProvider extends ChangeNotifier {
           .doc(_currentUserId)
           .delete()
           .catchError((_) {});
-      if (convoy.leadDriverId == _currentUserId) {
-        await _db.collection('convoys').doc(convoy.id).update({
-          'status': 'ended',
-        }).catchError((_) {});
-      }
+      await _setActiveConvoyForCurrentUser(null);
     }
 
     _cancelListeners();
@@ -307,6 +393,42 @@ class ConvoyProvider extends ChangeNotifier {
     _activeConvoy = null;
     _messages.clear();
     _demoMode = false;
+    _trailWriteCount = 0;
+    _clearSyncIssue();
+    notifyListeners();
+  }
+
+  Future<void> endTrip() async {
+    if (_activeConvoy == null || !isLeadDriver) return;
+    final convoy = _activeConvoy!;
+
+    final elapsed = convoy.startedAt != null
+        ? DateTime.now().difference(convoy.startedAt!)
+        : Duration.zero;
+    final driven = (convoy.trail.length * 0.015).clamp(0.5, 200.0);
+    final record = TripRecord(
+      convoyName: convoy.name,
+      memberCount: convoy.members.length,
+      distanceKm: driven,
+      duration: elapsed,
+      date: DateTime.now(),
+    );
+    _tripHistory.insert(0, record);
+    if (!_demoMode) {
+      _saveTripRecord(record);
+      await _db.collection('convoys').doc(convoy.id).update({
+        'status': 'ended',
+      }).catchError((_) {});
+      await _setActiveConvoyForCurrentUser(null);
+    }
+
+    _cancelListeners();
+    _simTimer?.cancel();
+    _activeConvoy = null;
+    _messages.clear();
+    _demoMode = false;
+    _trailWriteCount = 0;
+    _clearSyncIssue();
     notifyListeners();
   }
 
@@ -327,16 +449,19 @@ class ConvoyProvider extends ChangeNotifier {
   // ────────────────────────────────────────────────────────────────────────────
   void _startFirestoreListeners(String convoyId) {
     _cancelListeners();
+    _clearSyncIssue();
 
     _convoyListener = _db
         .collection('convoys')
         .doc(convoyId)
         .snapshots()
         .listen((snap) {
+      _clearSyncIssue();
       if (!snap.exists || _activeConvoy == null) return;
       final d = snap.data()!;
       final status = _parseStatus(d['status'] as String? ?? 'active');
       if (status == ConvoyStatus.ended) {
+        unawaited(_setActiveConvoyForCurrentUser(null));
         _cancelListeners();
         _simTimer?.cancel();
         _activeConvoy = null;
@@ -366,6 +491,8 @@ class ConvoyProvider extends ChangeNotifier {
         startedAt: _activeConvoy!.startedAt,
       );
       notifyListeners();
+    }, onError: (Object _) {
+      _setSyncIssue('Convoy connection interrupted. Reconnecting...');
     });
 
     _membersListener = _db
@@ -374,6 +501,7 @@ class ConvoyProvider extends ChangeNotifier {
         .collection('members')
         .snapshots()
         .listen((snap) {
+      _clearSyncIssue();
       if (_activeConvoy == null) return;
       final members =
           snap.docs.map((d) => _memberFromDoc(d.data())).toList();
@@ -400,6 +528,8 @@ class ConvoyProvider extends ChangeNotifier {
         startedAt: _activeConvoy!.startedAt,
       );
       notifyListeners();
+    }, onError: (Object _) {
+      _setSyncIssue('Member updates are delayed. Reconnecting...');
     });
 
     _messagesListener = _db
@@ -410,6 +540,7 @@ class ConvoyProvider extends ChangeNotifier {
         .limitToLast(100)
         .snapshots()
         .listen((snap) {
+      _clearSyncIssue();
       _messages.clear();
       for (final doc in snap.docs) {
         final d = doc.data();
@@ -423,6 +554,8 @@ class ConvoyProvider extends ChangeNotifier {
         ));
       }
       notifyListeners();
+    }, onError: (Object _) {
+      _setSyncIssue('Chat sync is delayed. Reconnecting...');
     });
 
     _trailListener = _db
@@ -433,6 +566,7 @@ class ConvoyProvider extends ChangeNotifier {
         .limitToLast(100)
         .snapshots()
         .listen((snap) {
+      _clearSyncIssue();
       if (_activeConvoy == null) return;
       final trail = snap.docs.map((d) {
         final data = d.data();
@@ -458,7 +592,23 @@ class ConvoyProvider extends ChangeNotifier {
         startedAt: _activeConvoy!.startedAt,
       );
       notifyListeners();
+    }, onError: (Object _) {
+      _setSyncIssue('Map trail sync is delayed. Reconnecting...');
     });
+  }
+
+  void _setSyncIssue(String message) {
+    final changed = !_hasSyncIssue || _syncIssueMessage != message;
+    _hasSyncIssue = true;
+    _syncIssueMessage = message;
+    if (changed) notifyListeners();
+  }
+
+  void _clearSyncIssue() {
+    if (!_hasSyncIssue && _syncIssueMessage == null) return;
+    _hasSyncIssue = false;
+    _syncIssueMessage = null;
+    notifyListeners();
   }
 
   void _cancelListeners() {
@@ -487,7 +637,7 @@ class ConvoyProvider extends ChangeNotifier {
 
     const settings = LocationSettings(
       accuracy: LocationAccuracy.high,
-      distanceFilter: 5,
+      distanceFilter: 20, // fire every 20m — reduces writes and rebuilds
     );
 
     _locationListener =
@@ -508,16 +658,20 @@ class ConvoyProvider extends ChangeNotifier {
           }).then((_) {}, onError: (_) {});
 
         if (isLeadDriver) {
-          _db
-              .collection('convoys')
-              .doc(convoyId)
-              .collection('trail')
-              .add({
-            'lat': pos.latitude,
-            'lng': pos.longitude,
-            'timestamp': FieldValue.serverTimestamp(),
-            'type': 'active',
-          }).then((_) {}, onError: (_) {});
+          _trailWriteCount++;
+          if (_trailWriteCount % 3 == 0) {
+            // Write trail every ~60m to reduce Firestore churn.
+            _db
+                .collection('convoys')
+                .doc(convoyId)
+                .collection('trail')
+                .add({
+              'lat': pos.latitude,
+              'lng': pos.longitude,
+              'timestamp': FieldValue.serverTimestamp(),
+              'type': 'active',
+            }).then((_) {}, onError: (_) {});
+          }
         }
       },
     );
