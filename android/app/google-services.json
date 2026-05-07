@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "748249432213",
+    "project_id": "convoy-652b4",
+    "storage_bucket": "convoy-652b4.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:748249432213:android:1cfe0f3c7d5c3f48235b9c",
+        "android_client_info": {
+          "package_name": "com.convoy.convoy_app"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyALmxV9VOL-1Kek2y6v_u2D4wEaaiyNaiw"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

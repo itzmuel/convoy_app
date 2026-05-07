@@ -167,10 +167,12 @@ class _LoginFormState extends State<_LoginForm> {
           email: _emailCtrl.text,
           password: _passCtrl.text,
         );
-    if (mounted) setState(() {
-      _loading = false;
-      _error = err;
-    });
+    if (mounted) {
+      setState(() {
+        _loading = false;
+        _error = err;
+      });
+    }
   }
 
   @override
@@ -219,7 +221,7 @@ class _LoginFormState extends State<_LoginForm> {
         const SizedBox(height: 28),
         GradientButton(
           label: _loading ? 'Signing in…' : 'Sign In',
-          onPressed: _loading ? null : _submit,
+          onTap: _loading ? null : _submit,
         ),
         const SizedBox(height: 48),
       ],
@@ -272,10 +274,12 @@ class _RegisterFormState extends State<_RegisterForm> {
           name: _nameCtrl.text,
           carNickname: _carCtrl.text,
         );
-    if (mounted) setState(() {
-      _loading = false;
-      _error = err;
-    });
+    if (mounted) {
+      setState(() {
+        _loading = false;
+        _error = err;
+      });
+    }
   }
 
   @override
@@ -350,7 +354,7 @@ class _RegisterFormState extends State<_RegisterForm> {
         const SizedBox(height: 28),
         GradientButton(
           label: _loading ? 'Creating account…' : 'Create Account',
-          onPressed: _loading ? null : _submit,
+          onTap: _loading ? null : _submit,
         ),
         const SizedBox(height: 48),
       ],

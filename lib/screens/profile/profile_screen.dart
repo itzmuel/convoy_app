@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
+import '../../core/auth_provider.dart' as app_auth;
 import '../../core/theme.dart';
 import '../../core/convoy_provider.dart';
 import '../../widgets/shared_widgets.dart';
@@ -378,6 +379,14 @@ class _SettingsCard extends StatelessWidget {
             label: 'Help & Support',
             onTap: () {},
           ),
+          const Divider(height: 1, indent: 52),
+          _SettingsRow(
+            icon: Icons.logout,
+            label: 'Sign Out',
+            iconColor: AppColors.danger,
+            labelColor: AppColors.danger,
+            onTap: () => context.read<app_auth.AuthProvider>().signOut(),
+          ),
         ],
       ),
     );
@@ -389,20 +398,25 @@ class _SettingsRow extends StatelessWidget {
   final String label;
   final Widget? trailing;
   final VoidCallback? onTap;
+  final Color? iconColor;
+  final Color? labelColor;
 
   const _SettingsRow({
     required this.icon,
     required this.label,
     this.trailing,
     this.onTap,
+    this.iconColor,
+    this.labelColor,
   });
 
   @override
   Widget build(BuildContext context) {
     return ListTile(
       onTap: onTap,
-      leading: Icon(icon, color: AppColors.textSecondary, size: 20),
-      title: Text(label, style: AppTextStyles.bodyLarge),
+      leading: Icon(icon, color: iconColor ?? AppColors.textSecondary, size: 20),
+      title: Text(label,
+          style: AppTextStyles.bodyLarge.copyWith(color: labelColor)),
       trailing: trailing ??
           const Icon(Icons.chevron_right,
               color: AppColors.textMuted, size: 20),

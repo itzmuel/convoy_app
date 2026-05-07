@@ -1,16 +1,22 @@
+import 'package:firebase_core/firebase_core.dart';
+import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
+import 'core/auth_provider.dart' as app_auth;
 import 'core/theme.dart';
 import 'core/convoy_provider.dart';
+import 'firebase_options.dart';
+import 'screens/auth/auth_screen.dart';
 import 'screens/home/home_screen.dart';
 import 'screens/map/map_screen.dart';
 import 'screens/convoy/convoy_screen.dart';
 import 'screens/chat/chat_screen.dart';
 import 'screens/profile/profile_screen.dart';
 
-void main() {
+void main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  await Firebase.initializeApp(options: DefaultFirebaseOptions.currentPlatform);
   SystemChrome.setSystemUIOverlayStyle(
     const SystemUiOverlayStyle(
       statusBarColor: Colors.transparent,
@@ -20,8 +26,11 @@ void main() {
     ),
   );
   runApp(
-    ChangeNotifierProvider(
-      create: (_) => ConvoyProvider()..loadDemoConvoy(),
+    MultiProvider(
+      providers: [
+        ChangeNotifierProvider(create: (_) => app_auth.AuthProvider()),
+        ChangeNotifierProvider(create: (_) => ConvoyProvider()),
+      ],
       child: const ConvoyApp(),
     ),
   );
@@ -36,7 +45,57 @@ class ConvoyApp extends StatelessWidget {
       title: 'Convoy',
       debugShowCheckedModeBanner: false,
       theme: AppTheme.dark,
-      home: const MainShell(),
+      home: StreamBuilder<User?>(
+        stream: FirebaseAuth.instance.authStateChanges(),
+        builder: (context, snapshot) {
+          if (snapshot.connectionState == ConnectionState.waiting) {
+            return const _SplashScreen();
+          }
+          if (snapshot.data == null) {
+            return const AuthScreen();
+          }
+          return const _AppInit();
+        },
+      ),
+    );
+  }
+}
+
+// Initialises ConvoyProvider with the signed-in user's profile then shows shell.
+class _AppInit extends StatefulWidget {
+  const _AppInit();
+
+  @override
+  State<_AppInit> createState() => _AppInitState();
+}
+
+class _AppInitState extends State<_AppInit> {
+  bool _ready = false;
+
+  @override
+  void initState() {
+    super.initState();
+    context.read<ConvoyProvider>().init().then((_) {
+      if (mounted) setState(() => _ready = true);
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return _ready ? const MainShell() : const _SplashScreen();
+  }
+}
+
+class _SplashScreen extends StatelessWidget {
+  const _SplashScreen();
+
+  @override
+  Widget build(BuildContext context) {
+    return const Scaffold(
+      backgroundColor: AppColors.background,
+      body: Center(
+        child: CircularProgressIndicator(color: AppColors.primary),
+      ),
     );
   }
 }

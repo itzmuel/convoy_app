@@ -280,21 +280,21 @@ class _CreateConvoyFormState extends State<_CreateConvoyForm> {
         GradientButton(
           label: 'Create & Start Convoy  →',
           icon: Icons.directions_car,
-          onTap: () {
+          onTap: () async {
             if (_nameCtrl.text.trim().isEmpty) {
               ScaffoldMessenger.of(context).showSnackBar(
                 const SnackBar(content: Text('Enter a convoy name')),
               );
               return;
             }
-            final code = provider.createConvoy(
+            final code = await provider.createConvoy(
               name: _nameCtrl.text.trim(),
               destination: _destCtrl.text.trim().isEmpty
                   ? null
                   : _destCtrl.text.trim(),
               isPublic: _isPublic,
             );
-            _showCreatedDialog(context, code);
+            if (context.mounted) _showCreatedDialog(context, code);
           },
         ),
       ],
@@ -454,11 +454,11 @@ class _JoinConvoyFormState extends State<_JoinConvoyForm> {
         GradientButton(
           label: 'Join Convoy',
           icon: Icons.login,
-          onTap: () {
-            final ok = provider.joinConvoy(_codeCtrl.text);
-            if (!ok) {
+          onTap: () async {
+            final ok = await provider.joinConvoy(_codeCtrl.text);
+            if (!ok && context.mounted) {
               ScaffoldMessenger.of(context).showSnackBar(
-                const SnackBar(content: Text('Invalid convoy code')),
+                const SnackBar(content: Text('Invalid or expired convoy code')),
               );
             }
           },

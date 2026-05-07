@@ -1,0 +1,25 @@
+{
+  "firestore": {
+    "rules": "firestore.rules",
+    "indexes": "firestore.indexes.json"
+  },
+  "flutter": {
+    "platforms": {
+      "android": {
+        "default": {
+          "projectId": "convoy-652b4",
+          "appId": "1:748249432213:android:1cfe0f3c7d5c3f48235b9c",
+          "fileOutput": "android/app/google-services.json"
+        }
+      },
+      "dart": {
+        "lib/firebase_options.dart": {
+          "projectId": "convoy-652b4",
+          "configurations": {
+            "android": "1:748249432213:android:1cfe0f3c7d5c3f48235b9c"
+          }
+        }
+      }
+    }
+  }
+}
