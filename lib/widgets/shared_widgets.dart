@@ -322,45 +322,58 @@ class ConvoyOrderRow extends StatelessWidget {
     }
 
     return Container(
-      margin: const EdgeInsets.only(bottom: 8),
-      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+      margin: const EdgeInsets.only(bottom: 10),
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
       decoration: BoxDecoration(
-        color: AppColors.surfaceAlt,
-        borderRadius: BorderRadius.circular(12),
+        color: AppColors.surface.withValues(alpha: 0.94),
+        borderRadius: BorderRadius.circular(16),
         border: Border.all(
-          color: member.isLead ? AppColors.primaryGlow : AppColors.cardBorder,
+          color: member.isLead
+              ? AppColors.primary.withValues(alpha: 0.8)
+              : AppColors.cardBorder,
           width: member.isLead ? 1.5 : 1,
         ),
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black.withValues(alpha: 0.08),
+            blurRadius: 12,
+            offset: const Offset(0, 4),
+          ),
+        ],
       ),
       child: Row(
         children: [
-          // Position number
           Container(
-            width: 28,
-            height: 28,
+            width: 34,
+            height: 34,
             decoration: BoxDecoration(
-              color: member.isLead ? AppColors.primary : AppColors.surface,
+              gradient: member.isLead
+                  ? AppColors.primaryGradient
+                  : const LinearGradient(
+                      colors: [AppColors.surfaceAlt, AppColors.surface],
+                    ),
               shape: BoxShape.circle,
+              border: Border.all(
+                color: member.isLead ? AppColors.primary : AppColors.cardBorder,
+                width: 1,
+              ),
             ),
             child: Center(
               child: Text(
                 '${member.position}',
-                style: TextStyle(
+                style: const TextStyle(
                   fontFamily: 'Urbanist',
-                  fontSize: 12,
+                  fontSize: 11,
                   fontWeight: FontWeight.w700,
-                  color: member.isLead
-                      ? Colors.white
-                      : AppColors.textSecondary,
+                  color: Colors.white,
                 ),
               ),
             ),
           ),
           const SizedBox(width: 12),
-          // Avatar initial
           Container(
-            width: 36,
-            height: 36,
+            width: 42,
+            height: 42,
             decoration: BoxDecoration(
               gradient: member.isLead
                   ? AppColors.primaryGradient
@@ -372,6 +385,15 @@ class ConvoyOrderRow extends StatelessWidget {
                     ? AppColors.primary
                     : AppColors.cardBorder,
               ),
+              boxShadow: member.isLead
+                  ? [
+                      BoxShadow(
+                        color: AppColors.primary.withValues(alpha: 0.25),
+                        blurRadius: 10,
+                        offset: const Offset(0, 3),
+                      ),
+                    ]
+                  : null,
             ),
             child: Center(
               child: Text(
@@ -386,7 +408,6 @@ class ConvoyOrderRow extends StatelessWidget {
             ),
           ),
           const SizedBox(width: 10),
-          // Name & car
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -401,7 +422,7 @@ class ConvoyOrderRow extends StatelessWidget {
                             horizontal: 6, vertical: 2),
                         decoration: BoxDecoration(
                           color: AppColors.primaryGlow,
-                          borderRadius: BorderRadius.circular(6),
+                          borderRadius: BorderRadius.circular(999),
                         ),
                         child: const Text(
                           'LEAD',
@@ -421,10 +442,43 @@ class ConvoyOrderRow extends StatelessWidget {
                   member.carNickname,
                   style: AppTextStyles.bodyMedium.copyWith(fontSize: 12),
                 ),
+                const SizedBox(height: 6),
+                Row(
+                  children: [
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                          horizontal: 8, vertical: 3),
+                      decoration: BoxDecoration(
+                        color: member.isConnected
+                            ? AppColors.accent.withValues(alpha: 0.14)
+                            : AppColors.danger.withValues(alpha: 0.14),
+                        borderRadius: BorderRadius.circular(999),
+                      ),
+                      child: Text(
+                        member.isConnected ? 'Connected' : 'Offline',
+                        style: TextStyle(
+                          fontFamily: 'Urbanist',
+                          fontSize: 10,
+                          fontWeight: FontWeight.w700,
+                          color: member.isConnected
+                              ? AppColors.accent
+                              : AppColors.danger,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    Text(
+                      '$speed km/h',
+                      style: AppTextStyles.bodyMedium.copyWith(
+                        color: statusColor,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                  ],
+                ),
               ],
             ),
           ),
-          // Speed
           Column(
             crossAxisAlignment: CrossAxisAlignment.end,
             children: [

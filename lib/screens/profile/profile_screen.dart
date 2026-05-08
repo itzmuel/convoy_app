@@ -1,8 +1,9 @@
 import 'dart:io';
-import 'package:image_cropper/image_cropper.dart';
 import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
+import 'package:path_provider/path_provider.dart';
 import 'package:provider/provider.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import '../../core/auth_provider.dart' as app_auth;
 import '../../core/theme.dart';
 import '../../core/convoy_provider.dart';
@@ -21,6 +22,31 @@ class _ProfileScreenState extends State<ProfileScreen> {
   bool _editing = false;
   File? _avatarFile;
 
+  static const _avatarPrefKey = 'profile_avatar_path';
+
+  @override
+  void initState() {
+    super.initState();
+    _loadSavedAvatar();
+  }
+
+  Future<void> _loadSavedAvatar() async {
+    final prefs = await SharedPreferences.getInstance();
+    final path = prefs.getString(_avatarPrefKey);
+    if (path != null && File(path).existsSync() && mounted) {
+      setState(() => _avatarFile = File(path));
+    }
+  }
+
+  Future<void> _saveAvatar(String sourcePath) async {
+    final dir = await getApplicationDocumentsDirectory();
+    final dest = '${dir.path}/profile_avatar.jpg';
+    await File(sourcePath).copy(dest);
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString(_avatarPrefKey, dest);
+    if (mounted) setState(() => _avatarFile = File(dest));
+  }
+
   Future<void> _pickAvatar() async {
     final picker = ImagePicker();
     final picked = await picker.pickImage(
@@ -30,29 +56,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
       maxHeight: 1600,
     );
     if (picked == null) return;
-
-    final cropped = await ImageCropper().cropImage(
-      sourcePath: picked.path,
-      compressFormat: ImageCompressFormat.jpg,
-      compressQuality: 85,
-      uiSettings: [
-        AndroidUiSettings(
-          toolbarTitle: 'Adjust photo',
-          toolbarColor: AppColors.surface,
-          toolbarWidgetColor: Colors.white,
-          activeControlsWidgetColor: AppColors.primary,
-          backgroundColor: AppColors.background,
-          cropFrameColor: AppColors.primary,
-          cropGridColor: AppColors.cardBorder,
-          hideBottomControls: false,
-          lockAspectRatio: false,
-        ),
-      ],
-    );
-
-    if (cropped != null && mounted) {
-      setState(() => _avatarFile = File(cropped.path));
-    }
+    await _saveAvatar(picked.path);
   }
 
   @override
@@ -523,7 +527,40 @@ class _TripHistoryCard extends StatelessWidget {
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              const Text('Trip History', style: AppTextStyles.titleMedium),
+              Row(
+                children: [
+                  const Text('Trip History', style: AppTextStyles.titleMedium),
+                  const SizedBox(width: 4),
+                  GestureDetector(
+                    onTap: () => showDialog(
+                      context: context,
+                      builder: (_) => AlertDialog(
+                        backgroundColor: AppColors.surface,
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(16),
+                        ),
+                        title: const Text('Trip History',
+                            style: AppTextStyles.titleMedium),
+                        content: const Text(
+                          'Trip summary shows your convoy size, total distance, and trip duration for that run.',
+                          style: AppTextStyles.bodyMedium,
+                        ),
+                        actions: [
+                          TextButton(
+                            onPressed: () => Navigator.pop(context),
+                            child: const Text('Got it'),
+                          ),
+                        ],
+                      ),
+                    ),
+                    child: const Icon(
+                      Icons.help_outline,
+                      size: 16,
+                      color: AppColors.textMuted,
+                    ),
+                  ),
+                ],
+              ),
               Container(
                 padding:
                     const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
@@ -683,42 +720,22 @@ void _showTripSummarySheet(
           const SizedBox(height: 20),
           Row(
             children: [
-              Expanded(
-                child: StatCard(
-                  icon: Icons.group_outlined,
-                  value: '${trip.memberCount}',
-                  label: 'Cars',
-                ),
+              StatCard(
+                icon: Icons.group_outlined,
+                value: '${trip.memberCount}',
+                label: 'Cars',
               ),
-              Expanded(
-                child: StatCard(
-                  icon: Icons.route_outlined,
-                  value: '${trip.distanceKm.toStringAsFixed(1)} km',
-                  label: 'Distance',
-                ),
+              StatCard(
+                icon: Icons.route_outlined,
+                value: '${trip.distanceKm.toStringAsFixed(1)} km',
+                label: 'Distance',
               ),
-              Expanded(
-                child: StatCard(
-                  icon: Icons.schedule_outlined,
-                  value: durationLabel,
-                  label: 'Duration',
-                ),
+              StatCard(
+                icon: Icons.schedule_outlined,
+                value: durationLabel,
+                label: 'Duration',
               ),
             ],
-          ),
-          const SizedBox(height: 20),
-          Container(
-            width: double.infinity,
-            padding: const EdgeInsets.all(16),
-            decoration: BoxDecoration(
-              color: AppColors.surfaceAlt,
-              borderRadius: BorderRadius.circular(14),
-              border: Border.all(color: AppColors.cardBorder),
-            ),
-            child: const Text(
-              'Trip summary shows your convoy size, total distance, and trip duration for that run.',
-              style: AppTextStyles.bodyMedium,
-            ),
           ),
         ],
       ),

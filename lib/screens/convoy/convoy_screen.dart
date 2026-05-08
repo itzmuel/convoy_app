@@ -32,45 +32,61 @@ class _NoConvoyView extends StatelessWidget {
     return Scaffold(
       backgroundColor: AppColors.background,
       body: SafeArea(
-        child: SingleChildScrollView(
-          padding: const EdgeInsets.all(24),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              // Header
-              Row(
-                children: [
-                  if (Navigator.of(context).canPop())
-                    IconButton(
-                      icon: const Icon(Icons.arrow_back_ios_new,
-                          color: AppColors.textSecondary, size: 18),
-                      onPressed: () => Navigator.of(context).pop(),
-                    )
-                  else
-                    const SizedBox(width: 48),
-                  const Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text('Start a Convoy',
-                            style: AppTextStyles.displayMedium),
-                        Text('Lead your group or join an existing convoy',
-                            style: AppTextStyles.bodyMedium),
-                      ],
-                    ),
+        child: Container(
+          decoration: const BoxDecoration(
+            gradient: LinearGradient(
+              colors: [Color(0xFF101420), AppColors.background],
+              begin: Alignment.topCenter,
+              end: Alignment.bottomCenter,
+            ),
+          ),
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.all(20),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Container(
+                  padding: const EdgeInsets.all(16),
+                  decoration: BoxDecoration(
+                    color: AppColors.surface.withValues(alpha: 0.92),
+                    borderRadius: BorderRadius.circular(20),
+                    border: Border.all(color: AppColors.cardBorder),
                   ),
-                  IconButton(
-                    icon: const Icon(Icons.help_outline,
-                        color: AppColors.textMuted),
-                    onPressed: () {},
+                  child: Row(
+                    children: [
+                      if (Navigator.of(context).canPop())
+                        IconButton(
+                          icon: const Icon(Icons.arrow_back_ios_new,
+                              color: AppColors.textSecondary, size: 18),
+                          onPressed: () => Navigator.of(context).pop(),
+                        )
+                      else
+                        const SizedBox(width: 48),
+                      const Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text('Start a Convoy',
+                                style: AppTextStyles.displayMedium),
+                            SizedBox(height: 4),
+                            Text('Lead your group or join an existing convoy',
+                                style: AppTextStyles.bodyMedium),
+                          ],
+                        ),
+                      ),
+                      IconButton(
+                        icon: const Icon(Icons.help_outline,
+                            color: AppColors.textMuted),
+                        onPressed: () {},
+                      ),
+                    ],
                   ),
-                ],
-              ),
-              const SizedBox(height: 24),
-              // Toggle
-              const _CreateJoinToggle(),
-              const SizedBox(height: 24),
-            ],
+                ),
+                const SizedBox(height: 20),
+                const _CreateJoinToggle(),
+                const SizedBox(height: 20),
+              ],
+            ),
           ),
         ),
       ),
@@ -95,85 +111,87 @@ class _CreateJoinToggleState extends State<_CreateJoinToggle> {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         // Tab buttons
-        Row(
-          children: [
-            Expanded(
-              child: GestureDetector(
-                onTap: () => setState(() => _isCreate = true),
-                child: Container(
-                  padding: const EdgeInsets.symmetric(vertical: 14),
-                  decoration: BoxDecoration(
-                    gradient: _isCreate
-                        ? AppColors.primaryGradient
-                        : null,
-                    color: _isCreate ? null : AppColors.surface,
-                    borderRadius: BorderRadius.circular(14),
-                    border: Border.all(
-                      color: _isCreate
-                          ? AppColors.primary
-                          : AppColors.cardBorder,
+        Container(
+          padding: const EdgeInsets.all(4),
+          decoration: BoxDecoration(
+            color: AppColors.surfaceAlt,
+            borderRadius: BorderRadius.circular(18),
+            border: Border.all(color: AppColors.cardBorder),
+          ),
+          child: Row(
+            children: [
+              Expanded(
+                child: GestureDetector(
+                  onTap: () => setState(() => _isCreate = true),
+                  child: AnimatedContainer(
+                    duration: const Duration(milliseconds: 180),
+                    padding: const EdgeInsets.symmetric(vertical: 14),
+                    decoration: BoxDecoration(
+                      gradient: _isCreate ? AppColors.primaryGradient : null,
+                      color: _isCreate ? null : Colors.transparent,
+                      borderRadius: BorderRadius.circular(14),
                     ),
-                  ),
-                  child: Row(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    children: [
-                      Icon(Icons.add,
-                          color: _isCreate
-                              ? Colors.white
-                              : AppColors.textSecondary,
-                          size: 16),
-                      const SizedBox(width: 6),
-                      Text(
-                        'Create Convoy',
-                        style: AppTextStyles.labelLarge.copyWith(
-                          color: _isCreate
-                              ? Colors.white
-                              : AppColors.textSecondary,
+                    child: Row(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        Icon(
+                          Icons.add,
+                          color: _isCreate ? Colors.white : AppColors.textSecondary,
+                          size: 16,
                         ),
-                      ),
-                    ],
+                        const SizedBox(width: 6),
+                        Text(
+                          'Create Convoy',
+                          style: AppTextStyles.labelLarge.copyWith(
+                            color: _isCreate
+                                ? Colors.white
+                                : AppColors.textSecondary,
+                          ),
+                        ),
+                      ],
+                    ),
                   ),
                 ),
               ),
-            ),
-            const SizedBox(width: 10),
-            Expanded(
-              child: GestureDetector(
-                onTap: () => setState(() => _isCreate = false),
-                child: Container(
-                  padding: const EdgeInsets.symmetric(vertical: 14),
-                  decoration: BoxDecoration(
-                    color: !_isCreate ? AppColors.surface : AppColors.surfaceAlt,
-                    borderRadius: BorderRadius.circular(14),
-                    border: Border.all(
-                      color: !_isCreate
-                          ? AppColors.primary
-                          : AppColors.cardBorder,
-                    ),
-                  ),
-                  child: Row(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    children: [
-                      Icon(Icons.login,
-                          color: !_isCreate
-                              ? AppColors.textPrimary
-                              : AppColors.textMuted,
-                          size: 16),
-                      const SizedBox(width: 6),
-                      Text(
-                        'Join Convoy',
-                        style: AppTextStyles.labelLarge.copyWith(
-                          color: !_isCreate
-                              ? AppColors.textPrimary
-                              : AppColors.textMuted,
-                        ),
+              Expanded(
+                child: GestureDetector(
+                  onTap: () => setState(() => _isCreate = false),
+                  child: AnimatedContainer(
+                    duration: const Duration(milliseconds: 180),
+                    padding: const EdgeInsets.symmetric(vertical: 14),
+                    decoration: BoxDecoration(
+                      color: !_isCreate ? AppColors.surface : Colors.transparent,
+                      borderRadius: BorderRadius.circular(14),
+                      border: Border.all(
+                        color: !_isCreate ? AppColors.primary : Colors.transparent,
                       ),
-                    ],
+                    ),
+                    child: Row(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        Icon(
+                          Icons.login,
+                          color: !_isCreate
+                              ? AppColors.textPrimary
+                              : AppColors.textMuted,
+                          size: 16,
+                        ),
+                        const SizedBox(width: 6),
+                        Text(
+                          'Join Convoy',
+                          style: AppTextStyles.labelLarge.copyWith(
+                            color: !_isCreate
+                                ? AppColors.textPrimary
+                                : AppColors.textMuted,
+                          ),
+                        ),
+                      ],
+                    ),
                   ),
                 ),
               ),
-            ),
-          ],
+            ],
+          ),
         ),
         const SizedBox(height: 24),
         // Form

@@ -59,6 +59,8 @@ class _ChatScreenState extends State<ChatScreen> {
         return Scaffold(
           backgroundColor: AppColors.background,
           appBar: AppBar(
+            backgroundColor: Colors.transparent,
+            elevation: 0,
             title: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
@@ -78,72 +80,84 @@ class _ChatScreenState extends State<ChatScreen> {
                 ),
             ],
           ),
-          body: Column(
-            children: [
-              // ─── Quick Action Chips ────────────────────────────────────
-              SingleChildScrollView(
-                scrollDirection: Axis.horizontal,
-                padding: const EdgeInsets.symmetric(horizontal: 16),
-                child: Row(
-                  children: [
-                    for (final action in _quickActions) ...[
-                      GestureDetector(
-                        onTap: () {
-                          provider.sendQuickAction(action);
-                          _scrollToBottom();
-                        },
-                        child: Container(
-                          constraints: const BoxConstraints(minHeight: 38),
-                          padding: const EdgeInsets.symmetric(
-                              horizontal: 14, vertical: 9),
-                          decoration: BoxDecoration(
-                            color: AppColors.surfaceAlt,
-                            borderRadius: BorderRadius.circular(20),
-                            border: Border.all(
-                                color: AppColors.cardBorder),
-                          ),
-                          child: Center(
-                            child: Text(
-                              action,
-                              style: AppTextStyles.labelSmall.copyWith(
-                                  color: AppColors.textPrimary),
+          body: Container(
+            decoration: const BoxDecoration(
+              gradient: LinearGradient(
+                colors: [Color(0xFF101420), AppColors.background],
+                begin: Alignment.topCenter,
+                end: Alignment.bottomCenter,
+              ),
+            ),
+            child: Column(
+              children: [
+                Container(
+                  margin: const EdgeInsets.fromLTRB(14, 6, 14, 8),
+                  padding: const EdgeInsets.symmetric(vertical: 12),
+                  decoration: BoxDecoration(
+                    color: AppColors.surface.withValues(alpha: 0.92),
+                    borderRadius: BorderRadius.circular(16),
+                    border: Border.all(color: AppColors.cardBorder),
+                  ),
+                  child: SingleChildScrollView(
+                    scrollDirection: Axis.horizontal,
+                    padding: const EdgeInsets.symmetric(horizontal: 12),
+                    child: Row(
+                      children: [
+                        for (final action in _quickActions) ...[
+                          GestureDetector(
+                            onTap: () {
+                              provider.sendQuickAction(action);
+                              _scrollToBottom();
+                            },
+                            child: Container(
+                              constraints: const BoxConstraints(minHeight: 38),
+                              padding: const EdgeInsets.symmetric(
+                                  horizontal: 14, vertical: 9),
+                              decoration: BoxDecoration(
+                                color: AppColors.surfaceAlt,
+                                borderRadius: BorderRadius.circular(20),
+                                border: Border.all(color: AppColors.cardBorder),
+                              ),
+                              child: Center(
+                                child: Text(
+                                  action,
+                                  style: AppTextStyles.labelSmall.copyWith(
+                                      color: AppColors.textPrimary),
+                                ),
+                              ),
                             ),
                           ),
-                        ),
-                      ),
-                      if (action != _quickActions.last)
-                        const SizedBox(width: 8),
-                    ],
-                  ],
+                          if (action != _quickActions.last)
+                            const SizedBox(width: 8),
+                        ],
+                      ],
+                    ),
+                  ),
                 ),
-              ),
-              const SizedBox(height: 8),
-              const Divider(height: 1),
-              // ─── Messages ──────────────────────────────────────────────
-              Expanded(
-                child: messages.isEmpty
-                    ? const _EmptyChat()
-                    : ListView.builder(
-                        controller: _scrollCtrl,
-                        padding: const EdgeInsets.all(16),
-                        itemCount: messages.length,
-                        itemBuilder: (_, i) {
-                          final msg = messages[i];
-                          final isMe =
-                              msg.senderId == provider.currentUserId;
-                          return _MessageBubble(
-                            message: msg,
-                            isMe: isMe,
-                          );
-                        },
-                      ),
-              ),
-              // ─── Input Bar ─────────────────────────────────────────────
-              _InputBar(
-                controller: _ctrl,
-                onSend: () => _send(provider),
-              ),
-            ],
+                Expanded(
+                  child: messages.isEmpty
+                      ? const _EmptyChat()
+                      : ListView.builder(
+                          controller: _scrollCtrl,
+                          padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
+                          itemCount: messages.length,
+                          itemBuilder: (_, i) {
+                            final msg = messages[i];
+                            final isMe =
+                                msg.senderId == provider.currentUserId;
+                            return _MessageBubble(
+                              message: msg,
+                              isMe: isMe,
+                            );
+                          },
+                        ),
+                ),
+                _InputBar(
+                  controller: _ctrl,
+                  onSend: () => _send(provider),
+                ),
+              ],
+            ),
           ),
         );
       },
@@ -321,11 +335,20 @@ class _InputBar extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Container(
+      margin: const EdgeInsets.fromLTRB(12, 0, 12, 12),
       padding: EdgeInsets.fromLTRB(
-          16, 10, 16, MediaQuery.of(context).viewInsets.bottom + 12),
-      decoration: const BoxDecoration(
-        color: AppColors.surface,
-        border: Border(top: BorderSide(color: AppColors.cardBorder)),
+          12, 10, 12, MediaQuery.of(context).viewInsets.bottom + 12),
+      decoration: BoxDecoration(
+        color: AppColors.surface.withValues(alpha: 0.95),
+        borderRadius: BorderRadius.circular(18),
+        border: Border.all(color: AppColors.cardBorder),
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black.withValues(alpha: 0.1),
+            blurRadius: 12,
+            offset: const Offset(0, 4),
+          ),
+        ],
       ),
       child: Row(
         children: [
