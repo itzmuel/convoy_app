@@ -203,8 +203,7 @@ class _HomeScreenState extends State<HomeScreen> {
                             const SizedBox(width: 8),
                             Expanded(
                               child: Text(
-                                provider.syncIssueMessage ??
-                                    'Connection interrupted. Reconnecting...',
+                                provider.syncIssueDisplayMessage,
                                 style: AppTextStyles.bodyMedium.copyWith(
                                   fontSize: 12,
                                   color: AppColors.textPrimary,

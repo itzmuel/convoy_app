@@ -4,6 +4,7 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 import 'package:geolocator/geolocator.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:uuid/uuid.dart';
 import 'models.dart';
 
@@ -71,15 +72,68 @@ class ConvoyProvider extends ChangeNotifier {
   String? _syncIssueMessage;
   bool get hasSyncIssue => _hasSyncIssue;
   String? get syncIssueMessage => _syncIssueMessage;
+  String get syncIssueDisplayMessage =>
+      _syncIssueMessage ?? 'Connection interrupted. Reconnecting...';
 
   // ─── Location ───────────────────────────────────────────────────────────────
   StreamSubscription<Position>? _locationListener;
   int _trailWriteCount = 0; // throttle trail writes to every 3rd position update
+  
+  // ─── Settings ───────────────────────────────────────────────────────────────
+  bool _notificationsEnabled = true;
+  bool get notificationsEnabled => _notificationsEnabled;
+  bool _locationSharingEnabled = true;
+  bool get locationSharingEnabled => _locationSharingEnabled;
+  bool _pttEnabled = true;
+  bool get pttEnabled => _pttEnabled;
+  
   // ─── Demo Mode ──────────────────────────────────────────────────────────────
   Timer? _simTimer;
   final Random _rng = Random();
   bool _demoMode = false;
   bool get demoMode => _demoMode;
+
+  // ─── Load/Save Settings ──────────────────────────────────────────────────────
+  Future<void> _loadSettings() async {
+    final prefs = await SharedPreferences.getInstance();
+    _notificationsEnabled = prefs.getBool('notifications_enabled') ?? true;
+    _locationSharingEnabled =
+        prefs.getBool('location_sharing_enabled') ?? true;
+    _pttEnabled = prefs.getBool('ptt_enabled') ?? true;
+  }
+
+  Future<void> setNotificationsEnabled(bool value) async {
+    _notificationsEnabled = value;
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setBool('notifications_enabled', value);
+    notifyListeners();
+  }
+
+  Future<void> setLocationSharingEnabled(bool value) async {
+    _locationSharingEnabled = value;
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setBool('location_sharing_enabled', value);
+
+    final convoyId = _activeConvoy?.id;
+    if (convoyId == null || _demoMode) {
+      notifyListeners();
+      return;
+    }
+
+    if (value) {
+      _startLocationTracking(convoyId);
+    } else {
+      await _stopLocationTracking(convoyId, clearSharedLocation: true);
+    }
+    notifyListeners();
+  }
+
+  Future<void> setPttEnabled(bool value) async {
+    _pttEnabled = value;
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setBool('ptt_enabled', value);
+    notifyListeners();
+  }
 
   // ────────────────────────────────────────────────────────────────────────────
   // INIT — call after Firebase init
@@ -102,6 +156,11 @@ class ConvoyProvider extends ChangeNotifier {
       await _loadTripHistory();
     } catch (_) {
       // Ignore — index may not exist yet on first run
+    }
+    try {
+      await _loadSettings();
+    } catch (_) {
+      // Ignore — settings may not exist yet on first run
     }
     if (activeConvoyId != null && activeConvoyId.isNotEmpty) {
       await _restoreActiveConvoy(activeConvoyId);
@@ -611,6 +670,15 @@ class ConvoyProvider extends ChangeNotifier {
     notifyListeners();
   }
 
+  void retrySync() {
+    if (_activeConvoy == null || _demoMode) return;
+    final convoyId = _activeConvoy!.id;
+    _cancelListeners();
+    _setSyncIssue('Reconnecting convoy sync...');
+    _startFirestoreListeners(convoyId);
+    _startLocationTracking(convoyId);
+  }
+
   void _cancelListeners() {
     _membersListener?.cancel();
     _messagesListener?.cancel();
@@ -627,7 +695,34 @@ class ConvoyProvider extends ChangeNotifier {
   // ────────────────────────────────────────────────────────────────────────────
   // LOCATION TRACKING
   // ────────────────────────────────────────────────────────────────────────────
+  Future<void> _stopLocationTracking(
+    String convoyId, {
+    bool clearSharedLocation = false,
+  }) async {
+    await _locationListener?.cancel();
+    _locationListener = null;
+
+    if (!clearSharedLocation) return;
+
+    _trailWriteCount = 0;
+    await _db
+        .collection('convoys')
+        .doc(convoyId)
+        .collection('members')
+        .doc(_currentUserId)
+        .update({
+      'lat': null,
+      'lng': null,
+      'speedKmh': 0.0,
+      'lastUpdated': FieldValue.serverTimestamp(),
+    }).catchError((_) {});
+  }
+
   Future<void> _startLocationTracking(String convoyId) async {
+    await _locationListener?.cancel();
+    _locationListener = null;
+    if (!_locationSharingEnabled) return;
+
     LocationPermission perm = await Geolocator.checkPermission();
     if (perm == LocationPermission.denied) {
       perm = await Geolocator.requestPermission();

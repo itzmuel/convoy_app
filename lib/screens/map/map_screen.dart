@@ -31,6 +31,7 @@ class _MapScreenBodyState extends State<MapScreenBody> {
   double? _lastCameraZoom;
   bool _mapReady = false;
   String? _selectedMemberId;
+  bool _orderPanelCollapsed = false;
 
   void _zoomIn() {
     setState(() {
@@ -57,19 +58,26 @@ class _MapScreenBodyState extends State<MapScreenBody> {
   }
 
   void _showMapSettingsSheet() {
+    final provider = context.read<ConvoyProvider>();
     showModalBottomSheet(
       context: context,
+      isScrollControlled: true,
       backgroundColor: AppColors.surface,
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
       ),
       builder: (sheetContext) {
-        return Padding(
-          padding: const EdgeInsets.fromLTRB(20, 14, 20, 28),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
+        final maxHeight = MediaQuery.of(sheetContext).size.height * 0.8;
+        return SafeArea(
+          top: false,
+          child: ConstrainedBox(
+            constraints: BoxConstraints(maxHeight: maxHeight),
+            child: SingleChildScrollView(
+              padding: const EdgeInsets.fromLTRB(20, 14, 20, 28),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
               Center(
                 child: Container(
                   width: 36,
@@ -129,6 +137,20 @@ class _MapScreenBodyState extends State<MapScreenBody> {
               ),
               const SizedBox(height: 10),
               _SettingsTile(
+                icon: Icons.sync,
+                title: 'Retry sync now',
+                subtitle: provider.hasSyncIssue
+                    ? 'Reconnect Firestore listeners and location updates.'
+                    : 'Sync is healthy right now.',
+                onTap: provider.hasSyncIssue
+                    ? () {
+                        Navigator.pop(sheetContext);
+                        provider.retrySync();
+                      }
+                    : null,
+              ),
+              const SizedBox(height: 10),
+              _SettingsTile(
                 icon: Icons.highlight_off_outlined,
                 title: 'Clear selected marker',
                 subtitle: 'Hide the member info card on the map.',
@@ -139,7 +161,9 @@ class _MapScreenBodyState extends State<MapScreenBody> {
                         _clearSelectedMember();
                       },
               ),
-            ],
+                ],
+              ),
+            ),
           ),
         );
       },
@@ -182,6 +206,13 @@ class _MapScreenBodyState extends State<MapScreenBody> {
     if (_selectedMemberId == null) return;
     setState(() {
       _selectedMemberId = null;
+    });
+  }
+
+  void _setOrderPanelCollapsed(bool value) {
+    if (_orderPanelCollapsed == value) return;
+    setState(() {
+      _orderPanelCollapsed = value;
     });
   }
 
@@ -381,7 +412,11 @@ class _MapScreenBodyState extends State<MapScreenBody> {
   }
 
   bool _hasStaleSignal(Convoy? convoy) {
-    if (convoy == null || convoy.trail.isEmpty) return true;
+    if (convoy == null) return true;
+    final connectedCount = convoy.members.where((m) => m.isConnected).length;
+    if (connectedCount == 0) return true;
+    if (convoy.members.length <= 1) return false;
+    if (convoy.trail.isEmpty) return false;
     final latest = convoy.trail.last.timestamp;
     return DateTime.now().difference(latest) > _signalStaleAfter;
   }
@@ -501,7 +536,14 @@ class _MapScreenBodyState extends State<MapScreenBody> {
         final displayZoom = (_cameraZoom + _zoomOffset).clamp(4.0, 19.0);
         final trail = convoy?.trail ?? const <TrailPoint>[];
         final signalStale = _hasStaleSignal(convoy);
+        final hasSyncIssue = provider.hasSyncIssue;
         final modeLabel = _followMode ? 'FOLLOW MODE' : 'FREE VIEW';
+        final floatingBottom = convoy != null
+          ? (_orderPanelCollapsed ? 124.0 : 314.0)
+          : 100.0;
+        final memberCardBottom = convoy != null
+          ? (_orderPanelCollapsed ? 156.0 : 228.0)
+          : 120.0;
         _syncCamera(convoy, displayZoom);
         final tileUrl = _darkLayer
             ? 'https://basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png'
@@ -565,7 +607,15 @@ class _MapScreenBodyState extends State<MapScreenBody> {
                 ],
               ),
             ),
-            if (convoy != null) _RegroupAlertBanner(convoy: convoy),
+            if (convoy != null)
+              Consumer<ConvoyProvider>(
+                builder: (context, provider, _) {
+                  if (!provider.notificationsEnabled) {
+                    return const SizedBox.shrink();
+                  }
+                  return _RegroupAlertBanner(convoy: convoy);
+                },
+              ),
                 Padding(
                   padding: const EdgeInsets.all(16),
                   child: Row(
@@ -600,87 +650,108 @@ class _MapScreenBodyState extends State<MapScreenBody> {
                           borderRadius: BorderRadius.circular(14),
                           border: Border.all(color: AppColors.cardBorder),
                         ),
-                        child: Row(
+                        child: Stack(
+                          alignment: Alignment.centerRight,
                           children: [
-                            const Icon(
-                              Icons.location_on,
-                              color: AppColors.primary,
-                              size: 16,
-                            ),
-                            const SizedBox(width: 8),
-                            Expanded(
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                mainAxisSize: MainAxisSize.min,
+                            Padding(
+                              padding: const EdgeInsets.only(right: 40),
+                              child: Row(
                                 children: [
-                                  Text(
-                                    convoy?.name ?? 'No Active Convoy',
-                                    style: AppTextStyles.labelLarge,
+                                  const Icon(
+                                    Icons.location_on,
+                                    color: AppColors.primary,
+                                    size: 16,
                                   ),
-                                  if (convoy?.destination != null &&
-                                      convoy!.destination!.trim().isNotEmpty)
-                                    Text(
-                                      convoy.destination!,
-                                      style: AppTextStyles.bodyMedium.copyWith(
-                                        fontSize: 11,
+                                  const SizedBox(width: 8),
+                                  Expanded(
+                                    child: Column(
+                                      crossAxisAlignment: CrossAxisAlignment.start,
+                                      mainAxisSize: MainAxisSize.min,
+                                      children: [
+                                        Text(
+                                          convoy?.name ?? 'No Active Convoy',
+                                          style: AppTextStyles.labelLarge,
+                                          maxLines: 1,
+                                          overflow: TextOverflow.ellipsis,
+                                        ),
+                                        if (convoy?.destination != null &&
+                                            convoy!.destination!.trim().isNotEmpty)
+                                          Text(
+                                            convoy.destination!,
+                                            style: AppTextStyles.bodyMedium.copyWith(
+                                              fontSize: 11,
+                                            ),
+                                            maxLines: 2,
+                                            overflow: TextOverflow.ellipsis,
+                                          ),
+                                      ],
+                                    ),
+                                  ),
+                                  if (convoy?.isLive == true) const LiveBadge(),
+                                  const SizedBox(width: 8),
+                                  Container(
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 10,
+                                      vertical: 5,
+                                    ),
+                                    decoration: BoxDecoration(
+                                      color: signalStale
+                                          ? AppColors.warning.withValues(alpha: 0.14)
+                                          : hasSyncIssue
+                                          ? AppColors.warning.withValues(alpha: 0.14)
+                                          : _followMode
+                                          ? AppColors.primary.withValues(alpha: 0.16)
+                                          : AppColors.surfaceAlt.withValues(alpha: 0.9),
+                                      borderRadius: BorderRadius.circular(999),
+                                      border: Border.all(
+                                        color: signalStale
+                                            ? AppColors.warning.withValues(alpha: 0.6)
+                                            : hasSyncIssue
+                                            ? AppColors.warning.withValues(alpha: 0.6)
+                                            : _followMode
+                                            ? AppColors.primary.withValues(alpha: 0.55)
+                                            : AppColors.cardBorder,
                                       ),
                                     ),
+                                    child: Text(
+                                      signalStale
+                                          ? 'SIGNAL STALE'
+                                          : hasSyncIssue
+                                          ? 'RECONNECTING'
+                                          : modeLabel,
+                                      style: AppTextStyles.labelSmall.copyWith(
+                                        color: signalStale
+                                            ? AppColors.warning
+                                            : hasSyncIssue
+                                            ? AppColors.warning
+                                            : _followMode
+                                            ? AppColors.primary
+                                            : AppColors.textSecondary,
+                                        letterSpacing: 0.9,
+                                      ),
+                                    ),
+                                  ),
                                 ],
                               ),
                             ),
-                            if (convoy?.isLive == true) const LiveBadge(),
-                            const SizedBox(width: 8),
-                            Container(
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 10,
-                                vertical: 5,
-                              ),
-                              decoration: BoxDecoration(
-                                color: signalStale
-                                    ? AppColors.warning.withValues(alpha: 0.14)
-                                    : _followMode
-                                    ? AppColors.primary.withValues(alpha: 0.16)
-                                    : AppColors.surfaceAlt.withValues(alpha: 0.9),
-                                borderRadius: BorderRadius.circular(999),
-                                border: Border.all(
-                                  color: signalStale
-                                      ? AppColors.warning.withValues(alpha: 0.6)
-                                      : _followMode
-                                      ? AppColors.primary.withValues(alpha: 0.55)
-                                      : AppColors.cardBorder,
+                            GestureDetector(
+                              onTap: _showMapSettingsSheet,
+                              child: Container(
+                                width: 30,
+                                height: 30,
+                                decoration: BoxDecoration(
+                                  color: AppColors.surfaceAlt.withValues(alpha: 0.7),
+                                  borderRadius: BorderRadius.circular(9),
+                                  border: Border.all(color: AppColors.cardBorder),
                                 ),
-                              ),
-                              child: Text(
-                                signalStale ? 'SIGNAL STALE' : modeLabel,
-                                style: AppTextStyles.labelSmall.copyWith(
-                                  color: signalStale
-                                      ? AppColors.warning
-                                      : _followMode
-                                      ? AppColors.primary
-                                      : AppColors.textSecondary,
-                                  letterSpacing: 0.9,
+                                child: const Icon(
+                                  Icons.settings_outlined,
+                                  color: AppColors.textSecondary,
+                                  size: 16,
                                 ),
                               ),
                             ),
                           ],
-                        ),
-                      ),
-                    ),
-                    const SizedBox(width: 10),
-                    GestureDetector(
-                      onTap: _showMapSettingsSheet,
-                      child: Container(
-                        width: 40,
-                        height: 40,
-                        decoration: BoxDecoration(
-                          color: AppColors.surface.withValues(alpha: 0.9),
-                          borderRadius: BorderRadius.circular(12),
-                          border: Border.all(color: AppColors.cardBorder),
-                        ),
-                        child: const Icon(
-                          Icons.settings_outlined,
-                          color: AppColors.textSecondary,
-                          size: 18,
                         ),
                       ),
                     ),
@@ -689,20 +760,22 @@ class _MapScreenBodyState extends State<MapScreenBody> {
                 ),
             Positioned(
               right: 16,
-              bottom: convoy != null ? 314 : 100,
+              bottom: floatingBottom,
               child: Column(
                 children: [
                   _MapBtn(icon: Icons.add, onTap: _zoomIn),
-                  const SizedBox(height: 8),
+                  const SizedBox(height: 6),
                   _MapBtn(icon: Icons.remove, onTap: _zoomOut),
-                  const SizedBox(height: 8),
+                  const SizedBox(height: 6),
                   _MapBtn(icon: Icons.layers_outlined, onTap: _toggleLayer),
-                  const SizedBox(height: 8),
-                  _MapBtn(
-                    icon: _followMode ? Icons.gps_fixed : Icons.gps_not_fixed,
-                    onTap: _toggleFollowMode,
-                    active: _followMode && !signalStale,
-                  ),
+                  if (!_orderPanelCollapsed) ...[
+                    const SizedBox(height: 6),
+                    _MapBtn(
+                      icon: _followMode ? Icons.gps_fixed : Icons.gps_not_fixed,
+                      onTap: _toggleFollowMode,
+                      active: _followMode && !signalStale,
+                    ),
+                  ],
                 ],
               ),
             ),
@@ -740,24 +813,90 @@ class _MapScreenBodyState extends State<MapScreenBody> {
                   ),
                 ),
               ),
+            if (hasSyncIssue)
+              Positioned(
+                left: 16,
+                right: 16,
+                top: 90,
+                child: Container(
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                  decoration: BoxDecoration(
+                    color: AppColors.warning.withValues(alpha: 0.14),
+                    borderRadius: BorderRadius.circular(12),
+                    border: Border.all(
+                      color: AppColors.warning.withValues(alpha: 0.55),
+                    ),
+                  ),
+                  child: Row(
+                    children: [
+                      const Icon(
+                        Icons.wifi_off_rounded,
+                        color: AppColors.warning,
+                        size: 16,
+                      ),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: Text(
+                          provider.syncIssueDisplayMessage,
+                          style: AppTextStyles.bodyMedium.copyWith(
+                            fontSize: 12,
+                            color: AppColors.textPrimary,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
             Positioned(
               left: 16,
-              bottom: convoy != null ? 314 : 100,
+              bottom: floatingBottom,
               child: _TrailLegend(darkLayer: _darkLayer),
             ),
             if (selectedMember != null)
               Positioned(
                 left: 16,
                 right: 16,
-                bottom: convoy != null ? 228 : 120,
+                bottom: memberCardBottom,
                 child: _MemberInfoCard(member: selectedMember),
+              ),
+            if (convoy != null && _orderPanelCollapsed)
+              Consumer<ConvoyProvider>(
+                builder: (context, provider, _) {
+                  if (!provider.pttEnabled) return const SizedBox.shrink();
+                  return Positioned(
+                    left: 0,
+                    right: 0,
+                    bottom: floatingBottom + 6,
+                    child: Align(
+                      alignment: Alignment.center,
+                      child: _RoundPttButton(),
+                    ),
+                  );
+                },
               ),
                 if (convoy != null)
                   Positioned(
                     bottom: 0,
                     left: 0,
                     right: 0,
-                    child: _ConvoyBottomSheet(convoy: convoy),
+                    child: GestureDetector(
+                      onVerticalDragEnd: (details) {
+                        final velocity = details.primaryVelocity ?? 0;
+                        if (velocity > 150) {
+                          _setOrderPanelCollapsed(true);
+                        } else if (velocity < -150) {
+                          _setOrderPanelCollapsed(false);
+                        }
+                      },
+                      child: _ConvoyBottomSheet(
+                        convoy: convoy,
+                        collapsed: _orderPanelCollapsed,
+                        onToggleCollapsed: () =>
+                            _setOrderPanelCollapsed(!_orderPanelCollapsed),
+                      ),
+                    ),
                   ),
               ],
             ),
@@ -796,23 +935,30 @@ class _MapBtn extends StatelessWidget {
     return GestureDetector(
       onTap: onTap,
       child: Container(
-        width: 40,
-        height: 40,
+        width: 36,
+        height: 36,
         decoration: BoxDecoration(
           color: active
               ? AppColors.primary.withValues(alpha: 0.18)
               : AppColors.surface.withValues(alpha: 0.95),
-          borderRadius: BorderRadius.circular(10),
+          borderRadius: BorderRadius.circular(9),
           border: Border.all(
             color: active
                 ? AppColors.primary.withValues(alpha: 0.65)
                 : AppColors.cardBorder,
           ),
+          boxShadow: [
+            BoxShadow(
+              color: Colors.black.withValues(alpha: 0.08),
+              blurRadius: 8,
+              offset: const Offset(0, 3),
+            ),
+          ],
         ),
         child: Icon(
           icon,
           color: active ? AppColors.primary : AppColors.textSecondary,
-          size: 20,
+          size: 18,
         ),
       ),
     );
@@ -893,16 +1039,16 @@ class _TrailLegend extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
       decoration: BoxDecoration(
         color: AppColors.surface.withValues(alpha: 0.92),
-        borderRadius: BorderRadius.circular(14),
+        borderRadius: BorderRadius.circular(12),
         border: Border.all(color: AppColors.cardBorder),
         boxShadow: [
           BoxShadow(
-            color: Colors.black.withValues(alpha: 0.14),
-            blurRadius: 14,
-            offset: const Offset(0, 6),
+            color: Colors.black.withValues(alpha: 0.1),
+            blurRadius: 10,
+            offset: const Offset(0, 4),
           ),
         ],
       ),
@@ -913,23 +1059,24 @@ class _TrailLegend extends StatelessWidget {
           Row(
             mainAxisSize: MainAxisSize.min,
             children: [
-              const Icon(Icons.shield_rounded, size: 14, color: AppColors.primary),
-              const SizedBox(width: 6),
+              const Icon(Icons.shield_rounded, size: 12, color: AppColors.primary),
+              const SizedBox(width: 5),
               Text(
                 'Lead',
                 style: AppTextStyles.labelSmall.copyWith(
                   color: AppColors.textPrimary,
+                  fontSize: 11,
                 ),
               ),
             ],
           ),
-          const SizedBox(height: 8),
+          const SizedBox(height: 6),
           Row(
             mainAxisSize: MainAxisSize.min,
             children: [
               Container(
-                width: 18,
-                height: 4,
+                width: 16,
+                height: 3,
                 decoration: BoxDecoration(
                   color: darkLayer
                       ? const Color(0xFFFBBF24)
@@ -937,16 +1084,17 @@ class _TrailLegend extends StatelessWidget {
                   borderRadius: BorderRadius.circular(99),
                 ),
               ),
-              const SizedBox(width: 6),
+              const SizedBox(width: 5),
               Text(
                 'Trail',
                 style: AppTextStyles.labelSmall.copyWith(
                   color: AppColors.textPrimary,
+                  fontSize: 11,
                 ),
               ),
             ],
           ),
-          const SizedBox(height: 8),
+          const SizedBox(height: 6),
           Row(
             mainAxisSize: MainAxisSize.min,
             children: [
@@ -954,17 +1102,18 @@ class _TrailLegend extends StatelessWidget {
                 angle: pi / 4,
                 child: Icon(
                   Icons.navigation_rounded,
-                  size: 14,
+                  size: 12,
                   color: darkLayer
                       ? const Color(0xFFFBBF24)
                       : AppColors.primary,
                 ),
               ),
-              const SizedBox(width: 6),
+              const SizedBox(width: 5),
               Text(
                 'Direction',
                 style: AppTextStyles.labelSmall.copyWith(
                   color: AppColors.textPrimary,
+                  fontSize: 11,
                 ),
               ),
             ],
@@ -992,6 +1141,7 @@ class _MapMarker extends StatelessWidget {
 
     return Center(
       child: Stack(
+        clipBehavior: Clip.none,
         alignment: Alignment.center,
         children: [
           Container(
@@ -1201,12 +1351,19 @@ class _MemberInfoCard extends StatelessWidget {
 
 class _ConvoyBottomSheet extends StatelessWidget {
   final Convoy convoy;
+  final bool collapsed;
+  final VoidCallback onToggleCollapsed;
 
-  const _ConvoyBottomSheet({required this.convoy});
+  const _ConvoyBottomSheet({
+    required this.convoy,
+    required this.collapsed,
+    required this.onToggleCollapsed,
+  });
 
   @override
   Widget build(BuildContext context) {
-    return Container(
+    return AnimatedContainer(
+      duration: const Duration(milliseconds: 220),
       decoration: const BoxDecoration(
         color: AppColors.surface,
         borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
@@ -1216,13 +1373,16 @@ class _ConvoyBottomSheet extends StatelessWidget {
         mainAxisSize: MainAxisSize.min,
         children: [
           Center(
-            child: Container(
-              margin: const EdgeInsets.symmetric(vertical: 10),
-              width: 36,
-              height: 4,
-              decoration: BoxDecoration(
-                color: AppColors.cardBorder,
-                borderRadius: BorderRadius.circular(2),
+            child: GestureDetector(
+              onTap: onToggleCollapsed,
+              child: Container(
+                margin: const EdgeInsets.symmetric(vertical: 10),
+                width: 36,
+                height: 4,
+                decoration: BoxDecoration(
+                  color: AppColors.cardBorder,
+                  borderRadius: BorderRadius.circular(2),
+                ),
               ),
             ),
           ),
@@ -1249,6 +1409,17 @@ class _ConvoyBottomSheet extends StatelessWidget {
                         color: AppColors.accent,
                       ),
                     ),
+                    const SizedBox(width: 10),
+                    GestureDetector(
+                      onTap: onToggleCollapsed,
+                      child: Icon(
+                        collapsed
+                            ? Icons.keyboard_arrow_up_rounded
+                            : Icons.keyboard_arrow_down_rounded,
+                        size: 18,
+                        color: AppColors.textSecondary,
+                      ),
+                    ),
                     const SizedBox(width: 12),
                     if (convoy.distanceRemainingKm != null)
                       Row(
@@ -1269,6 +1440,8 @@ class _ConvoyBottomSheet extends StatelessWidget {
               ],
             ),
           ),
+          if (collapsed) const SizedBox(height: 10),
+          if (!collapsed) ...[
           const SizedBox(height: 10),
           SizedBox(
             height: 90,
@@ -1286,9 +1459,55 @@ class _ConvoyBottomSheet extends StatelessWidget {
           const SizedBox(height: 12),
           Padding(
             padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
-            child: _PttButton(),
+            child: Consumer<ConvoyProvider>(
+              builder: (context, provider, _) {
+                if (!provider.pttEnabled) return const SizedBox.shrink();
+                return _PttButton();
+              },
+            ),
           ),
+          ],
         ],
+      ),
+    );
+  }
+}
+
+class _RoundPttButton extends StatefulWidget {
+  @override
+  State<_RoundPttButton> createState() => _RoundPttButtonState();
+}
+
+class _RoundPttButtonState extends State<_RoundPttButton> {
+  bool _pressed = false;
+
+  @override
+  Widget build(BuildContext context) {
+    return GestureDetector(
+      onTapDown: (_) => setState(() => _pressed = true),
+      onTapUp: (_) => setState(() => _pressed = false),
+      onTapCancel: () => setState(() => _pressed = false),
+      child: AnimatedContainer(
+        duration: const Duration(milliseconds: 100),
+        width: 54,
+        height: 54,
+        decoration: BoxDecoration(
+          shape: BoxShape.circle,
+          gradient: _pressed ? AppColors.liveGradient : AppColors.primaryGradient,
+          border: Border.all(color: Colors.white.withValues(alpha: 0.28)),
+          boxShadow: [
+            BoxShadow(
+              color: AppColors.primary.withValues(alpha: 0.28),
+              blurRadius: 14,
+              offset: const Offset(0, 6),
+            ),
+          ],
+        ),
+        child: Icon(
+          _pressed ? Icons.mic : Icons.mic_none,
+          color: Colors.white,
+          size: 22,
+        ),
       ),
     );
   }

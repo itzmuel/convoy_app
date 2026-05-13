@@ -391,68 +391,77 @@ class _StatsCard extends StatelessWidget {
   }
 }
 
-class _SettingsCard extends StatelessWidget {
+class _SettingsCard extends StatefulWidget {
+  @override
+  State<_SettingsCard> createState() => _SettingsCardState();
+}
+
+class _SettingsCardState extends State<_SettingsCard> {
   @override
   Widget build(BuildContext context) {
-    return Container(
-      decoration: BoxDecoration(
-        color: AppColors.surface,
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: AppColors.cardBorder),
-      ),
-      child: Column(
-        children: [
-          _SettingsRow(
-            icon: Icons.notifications_outlined,
-            label: 'Notifications',
-            trailing: Switch(
-              value: true,
-              onChanged: (_) {},
-              activeThumbColor: AppColors.primary,
-            ),
+    return Consumer<ConvoyProvider>(
+      builder: (context, provider, _) {
+        return Container(
+          decoration: BoxDecoration(
+            color: AppColors.surface,
+            borderRadius: BorderRadius.circular(16),
+            border: Border.all(color: AppColors.cardBorder),
           ),
-          const Divider(height: 1, indent: 52),
-          _SettingsRow(
-            icon: Icons.location_on_outlined,
-            label: 'Location Sharing',
-            trailing: Switch(
-              value: true,
-              onChanged: (_) {},
-              activeThumbColor: AppColors.primary,
-            ),
+          child: Column(
+            children: [
+              _SettingsRow(
+                icon: Icons.notifications_outlined,
+                label: 'Notifications',
+                trailing: Switch(
+                  value: provider.notificationsEnabled,
+                  onChanged: (v) => provider.setNotificationsEnabled(v),
+                  activeThumbColor: AppColors.primary,
+                ),
+              ),
+              const Divider(height: 1, indent: 52),
+              _SettingsRow(
+                icon: Icons.location_on_outlined,
+                label: 'Location Sharing',
+                trailing: Switch(
+                  value: provider.locationSharingEnabled,
+                  onChanged: (v) => provider.setLocationSharingEnabled(v),
+                  activeThumbColor: AppColors.primary,
+                ),
+              ),
+              const Divider(height: 1, indent: 52),
+              _SettingsRow(
+                icon: Icons.mic_outlined,
+                label: 'Push-to-Talk',
+                trailing: Switch(
+                  value: provider.pttEnabled,
+                  onChanged: (v) => provider.setPttEnabled(v),
+                  activeThumbColor: AppColors.primary,
+                ),
+              ),
+              const Divider(height: 1, indent: 52),
+              _SettingsRow(
+                icon: Icons.privacy_tip_outlined,
+                label: 'Privacy & Safety',
+                onTap: () => _showPrivacySheet(context),
+              ),
+              const Divider(height: 1, indent: 52),
+              _SettingsRow(
+                icon: Icons.help_outline,
+                label: 'Help & Support',
+                onTap: () => _showHelpSheet(context),
+              ),
+              const Divider(height: 1, indent: 52),
+              _SettingsRow(
+                icon: Icons.logout,
+                label: 'Sign Out',
+                iconColor: AppColors.danger,
+                labelColor: AppColors.danger,
+                onTap: () => context.read<app_auth.AuthProvider>().signOut(),
+              ),
+            ],
           ),
-          const Divider(height: 1, indent: 52),
-          _SettingsRow(
-            icon: Icons.mic_outlined,
-            label: 'Push-to-Talk',
-            trailing: Switch(
-              value: true,
-              onChanged: (_) {},
-              activeThumbColor: AppColors.primary,
-            ),
-          ),
-          const Divider(height: 1, indent: 52),
-          _SettingsRow(
-            icon: Icons.privacy_tip_outlined,
-            label: 'Privacy & Safety',
-            onTap: () => _showPrivacySheet(context),
-          ),
-          const Divider(height: 1, indent: 52),
-          _SettingsRow(
-            icon: Icons.help_outline,
-            label: 'Help & Support',
-            onTap: () => _showHelpSheet(context),
-          ),
-          const Divider(height: 1, indent: 52),
-          _SettingsRow(
-            icon: Icons.logout,
-            label: 'Sign Out',
-            iconColor: AppColors.danger,
-            labelColor: AppColors.danger,
-            onTap: () => context.read<app_auth.AuthProvider>().signOut(),
-          ),
-        ],
-      ),
+        );
+      },
     );
   }
 }
